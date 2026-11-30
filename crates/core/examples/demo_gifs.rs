@@ -1,5 +1,7 @@
-//! Renders the frames of the three README demo GIFs: a different corgi coat in each, on a
-//! soft grey-green gradient, with a mouse pointer where the cursor is.
+//! Renders the frames of the README demo GIFs (typing, the mouse, petting, being picked up
+//! and a nap): a different corgi coat in each, on a soft grey-green gradient, with a mouse
+//! pointer where the cursor is. Frames are drawn at `RES` times the 520 x 460 layout so the
+//! GIFs stay sharp on high-density screens.
 //! Run with `cargo run --release -p deskcorgi-core --example demo_gifs`. It writes
 //! `out/demo/<name>/f0000.png …`; `tools/demo_gifs.sh` runs this and turns the frames into
 //! `assets/demo_<name>.gif` with ffmpeg.
@@ -15,8 +17,10 @@ use deskcorgi_core::tiny_skia::{
 };
 use deskcorgi_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet, RenderOptions, Renderer};
 
+/// Layout size in logical pixels; the frames are `RES` times larger.
 const W: u32 = 520;
 const H: u32 = 460;
+const RES: f32 = 1.5;
 const FPS: f32 = 25.0;
 /// Simulation steps per frame, so the springs move as smoothly as in the app.
 const SUBSTEPS: usize = 4;
@@ -31,11 +35,12 @@ fn to_canvas(px: Pt) -> Pt {
 /// The soft studio backdrop: light grey-green at the top left, a little deeper at the
 /// bottom right, with a gentle glow behind the dog.
 fn backdrop() -> Pixmap {
-    let mut bg = Pixmap::new(W, H).unwrap();
-    let rect = Rect::from_xywh(0.0, 0.0, W as f32, H as f32).unwrap();
+    let (w, h) = (W as f32 * RES, H as f32 * RES);
+    let mut bg = Pixmap::new(w as u32, h as u32).unwrap();
+    let rect = Rect::from_xywh(0.0, 0.0, w, h).unwrap();
     let base = LinearGradient::new(
         Point::from_xy(0.0, 0.0),
-        Point::from_xy(W as f32, H as f32),
+        Point::from_xy(w, h),
         vec![
             GradientStop::new(0.0, Color::from_rgba8(0xDD, 0xE2, 0xDC, 255)),
             GradientStop::new(1.0, Color::from_rgba8(0xB3, 0xBA, 0xB5, 255)),
@@ -46,9 +51,9 @@ fn backdrop() -> Pixmap {
     .unwrap();
     bg.fill_rect(rect, &Paint { shader: base, ..Paint::default() }, Transform::identity(), None);
     let glow = RadialGradient::new(
-        Point::from_xy(W as f32 * 0.48, H as f32 * 0.42),
-        Point::from_xy(W as f32 * 0.48, H as f32 * 0.42),
-        W as f32 * 0.55,
+        Point::from_xy(w * 0.48, h * 0.42),
+        Point::from_xy(w * 0.48, h * 0.42),
+        w * 0.55,
         vec![GradientStop::new(0.0, Color::from_rgba8(255, 255, 255, 70)), GradientStop::new(1.0, Color::from_rgba8(255, 255, 255, 0))],
         SpreadMode::Pad,
         Transform::identity(),
@@ -58,12 +63,13 @@ fn backdrop() -> Pixmap {
     bg
 }
 
-/// A standard arrow pointer with its tip at `tip` (pixels).
+/// A standard arrow pointer with its tip at `tip` (logical pixels).
 fn draw_cursor(pm: &mut Pixmap, tip: Pt) {
+    let tip = tip * RES;
     let pts = [(0.0, 0.0), (0.0, 17.0), (4.2, 13.2), (7.0, 19.6), (9.8, 18.4), (7.1, 12.2), (12.4, 12.2)];
     let mut pb = PathBuilder::new();
     for (i, &(x, y)) in pts.iter().enumerate() {
-        let (x, y) = (tip.x + x * 1.15, tip.y + y * 1.15);
+        let (x, y) = (tip.x + x * 1.15 * RES, tip.y + y * 1.15 * RES);
         if i == 0 {
             pb.move_to(x, y);
         } else {
@@ -78,7 +84,7 @@ fn draw_cursor(pm: &mut Pixmap, tip: Pt) {
     let mut white = Paint::default();
     white.set_color_rgba8(255, 255, 255, 255);
     white.anti_alias = true;
-    let stroke = Stroke { width: 2.2, line_join: deskcorgi_core::tiny_skia::LineJoin::Round, ..Stroke::default() };
+    let stroke = Stroke { width: 2.2 * RES, line_join: deskcorgi_core::tiny_skia::LineJoin::Round, ..Stroke::default() };
     pm.stroke_path(&path, &white, &stroke, Transform::identity(), None);
     pm.fill_path(&path, &black, FillRule::Winding, Transform::identity(), None);
 }
@@ -98,6 +104,8 @@ fn scan(c: char) -> u16 {
 struct Frame {
     input: FrameInput,
     pointer: Option<Pt>,
+    /// Where the dog's canvas sits (logical pixels); it moves while it is carried.
+    dog_at: Pt,
 }
 
 /// Cursor input for a pointer at `px` in the frame. The whole frame stands in for the
@@ -106,6 +114,7 @@ fn at(px: Pt) -> Frame {
     Frame {
         input: FrameInput { cursor: Some(to_canvas(px)), cursor_screen: Some(pt(px.x / W as f32, px.y / H as f32)), ..Default::default() },
         pointer: Some(px),
+        dog_at: OFFSET,
     }
 }
 
@@ -131,6 +140,8 @@ struct Demo {
     skin: fn() -> Skin,
     frames: usize,
     step: fn(&mut Pet, usize) -> Frame,
+    /// Idle seconds before a nap, shortened for the nap demo.
+    sleep_after: Option<f64>,
 }
 
 /// Typing "hello corgi", a few quick Backspaces (a puzzled head tilt), then "hi".
@@ -187,18 +198,76 @@ fn petting(pet: &mut Pet, i: usize) -> Frame {
     at(px)
 }
 
+/// Where the carried dog's canvas is on frame `i` of the pick-up demo, and whether it is held.
+fn carried(i: usize) -> (Pt, bool) {
+    match i {
+        24..=104 => {
+            let u = (i - 24) as f32 / 80.0;
+            // The dangling pose already lifts the dog; ease it down a little so the ears stay in frame.
+            let lift = (u * std::f32::consts::PI).sin();
+            let swing = (u * std::f32::consts::TAU * 1.5).sin() * (1.0 - (2.0 * u - 1.0).abs().powf(3.0));
+            (OFFSET + pt(70.0 * swing, 12.0 * lift), true)
+        }
+        _ => (OFFSET, false),
+    }
+}
+
+/// Picked up by the scruff and swung about (the desk drops away), then set back down.
+fn pickup(_: &mut Pet, i: usize) -> Frame {
+    let grab = pt(219.0, 182.0) * SCALE + OFFSET;
+    let rest = pt(470.0, 80.0);
+    let (dog_at, dragging) = carried(i);
+    let px = match i {
+        0..=19 => rest.lerp(grab, smooth(i as f32 / 19.0)),
+        20..=104 => grab + (dog_at - OFFSET),
+        _ => grab.lerp(rest, smooth((i - 105) as f32 / 16.0)),
+    };
+    // Drag velocity in canvas units per second, like the app (it smooths over a few frames).
+    let velocity = if dragging {
+        let (prev, _) = carried(i.saturating_sub(2));
+        (dog_at - prev) * (FPS / (2.0 * SCALE))
+    } else {
+        pt(0.0, 0.0)
+    };
+    Frame {
+        input: FrameInput {
+            cursor: Some((px - dog_at) * (1.0 / SCALE)),
+            cursor_screen: Some(pt(px.x / W as f32, px.y / H as f32)),
+            dragging,
+            drag_velocity: velocity,
+        },
+        pointer: Some(px),
+        dog_at,
+    }
+}
+
+/// Nobody around: a big yawn, then a nap.
+fn nap(_: &mut Pet, _: usize) -> Frame {
+    Frame { input: FrameInput::default(), pointer: None, dog_at: OFFSET }
+}
+
+fn smooth(u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
 fn main() {
     let demos = [
-        Demo { name: "typing", skin: skin::tricolor, frames: 116, step: typing },
-        Demo { name: "mouse", skin: skin::blue_merle, frames: 116, step: mouse },
-        Demo { name: "pet", skin: skin::fawn, frames: 136, step: petting },
+        Demo { name: "typing", skin: skin::tricolor, frames: 116, step: typing, sleep_after: None },
+        Demo { name: "mouse", skin: skin::blue_merle, frames: 116, step: mouse, sleep_after: None },
+        Demo { name: "pet", skin: skin::fawn, frames: 136, step: petting, sleep_after: None },
+        Demo { name: "pickup", skin: skin::sable, frames: 126, step: pickup, sleep_after: None },
+        Demo { name: "nap", skin: skin::corgi, frames: 140, step: nap, sleep_after: Some(1.2) },
     ];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out/demo");
     let bg = backdrop();
-    let cfg = MoodConfig::default();
-    let mut renderer = Renderer::new(SCALE);
-    let opts = RenderOptions { scale: SCALE, ..Default::default() };
+    let mut renderer = Renderer::new(SCALE * RES);
+    let opts = RenderOptions { scale: SCALE * RES, ..Default::default() };
     for demo in &demos {
+        let mut cfg = MoodConfig::default();
+        if let Some(s) = demo.sleep_after {
+            cfg.sleep_after = s;
+        }
         let dir = root.join(demo.name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -216,7 +285,8 @@ fn main() {
             }
             let mut pm = bg.clone();
             let dog = renderer.render(pet.pose(), &skin, &opts);
-            pm.draw_pixmap(OFFSET.x as i32, OFFSET.y as i32, dog.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+            let at = frame.dog_at * RES;
+            pm.draw_pixmap(at.x.round() as i32, at.y.round() as i32, dog.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
             if let Some(p) = frame.pointer {
                 draw_cursor(&mut pm, p);
             }

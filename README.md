@@ -29,7 +29,8 @@
   <a href="https://github.com/Layfate/DeskCorgi/issues">Report a bug</a>
 </p>
 
-<img src="assets/demo_typing.gif" width="266" alt="A tricolor corgi typing, with the keys popping up, then tilting its head at a few Backspaces"> <img src="assets/demo_mouse.gif" width="266" alt="A blue merle corgi moving its mouse along with the pointer, clicking and waving"> <img src="assets/demo_pet.gif" width="266" alt="A fawn corgi being petted, then doing zoomies">
+<img src="assets/demo_typing.gif" width="266" alt="A tricolor corgi typing, with the keys popping up, then tilting its head at a few Backspaces"> <img src="assets/demo_mouse.gif" width="266" alt="A blue merle corgi moving its mouse along with the pointer, clicking and waving"> <img src="assets/demo_pet.gif" width="266" alt="A fawn corgi being petted, then doing zoomies"><br>
+<img src="assets/demo_pickup.gif" width="266" alt="A sable corgi picked up by the pointer: its keyboard and mouse drop away while it dangles, then pop back when it is set down"> <img src="assets/demo_nap.gif" width="266" alt="A red corgi yawning, then falling asleep at its keyboard with a few Zzz">
 
 <sub>Native Windows app in Rust (Win32 + Raw Input + tiny-skia) · one small exe · no installer · no network access</sub>
 
@@ -210,6 +211,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 CI runs both on Windows, Linux and macOS. For changes to the dog's artwork, see [`art/README.md`](art/README.md).
 The demo GIFs at the top are rendered from the real animation code: `sh tools/demo_gifs.sh` (needs ffmpeg) rebuilds them.
+A longer HD showcase (1920 x 1200, every feature and coat) comes from the same code: see `crates/core/examples/demo_video.rs`.
 
 ## 🔒 Privacy
 
