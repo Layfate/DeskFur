@@ -8,7 +8,7 @@
 
 use std::cell::RefCell;
 
-use deskfur_core::config::{EyeColor, KeyboardTheme};
+use deskfur_core::config::KeyboardTheme;
 use deskfur_core::geom::pt;
 use deskfur_core::keymap::{key_from_set1, label_from_set1};
 use deskfur_core::render::pixel_size;
@@ -114,11 +114,6 @@ pub extern "C" fn df_set_scale(h: u32, scale: f32) {
 #[no_mangle]
 pub extern "C" fn df_set_keyboard(h: u32, i: u32) {
     with(h, |s| s.opts.keyboard = KeyboardTheme::ALL.get(i as usize).copied().unwrap_or(KeyboardTheme::Cream));
-}
-
-#[no_mangle]
-pub extern "C" fn df_set_eyes(h: u32, i: u32) {
-    with(h, |s| s.opts.eye_color = EyeColor::ALL.get(i as usize).copied().unwrap_or(EyeColor::Brown));
 }
 
 /// Naps after `seconds` without input (0 = never).

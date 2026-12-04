@@ -25,7 +25,7 @@ use windows_sys::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, 
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, RegisterHotKey, ReleaseCapture, SetCapture, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_MENU,
+    GetAsyncKeyState, GetDoubleClickTime, RegisterHotKey, ReleaseCapture, SetCapture, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_MENU,
 };
 use windows_sys::Win32::UI::Shell::{
     DragFinish, DragQueryFileW, Shell_NotifyIconW, HDROP, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
@@ -68,7 +68,6 @@ const ID_SONG_TITLES: u32 = 244;
 const ID_PRO_ACTIVATE: u32 = 250;
 const ID_PRO_GET: u32 = 251;
 const ID_SIZE: u32 = 300;
-const ID_EYE: u32 = 320;
 const ID_KEYBOARD: u32 = 340;
 const ID_KEY_GLOW: u32 = 350;
 const ID_SHOW_KEYS: u32 = 351;
@@ -209,6 +208,9 @@ struct App {
     /// The last (title, artist) a bubble was shown for.
     last_song: Option<(String, String)>,
     last_playing_at: f64,
+    /// Time and place of the last left click on the pet while click-through was on, to spot a
+    /// double-click (which turns click-through off).
+    last_through_click: Option<(f64, POINT)>,
 }
 
 fn loword(v: usize) -> u32 {
@@ -359,7 +361,7 @@ impl App {
         let scale = self.render_scale();
         let opts = RenderOptions {
             scale,
-            eye_color: self.settings.eye_color,
+            eye_color: EyeColor::Brown,
             keyboard: self.settings.keyboard,
             key_glow: self.settings.key_glow,
         };
@@ -483,11 +485,46 @@ impl App {
                         self.pet.handle(InputEvent::MouseButton { button, down });
                     }
                 }
+                if buttons & rawinput::LEFT_DOWN != 0 {
+                    self.through_click(t);
+                }
                 if buttons & (rawinput::WHEEL | rawinput::HWHEEL) != 0 {
                     self.pet.handle(InputEvent::Wheel(1.0));
                 }
             }
         }
+    }
+
+    /// With full click-through on, the pet window gets no mouse messages, so a left click is
+    /// seen through raw input instead. Two quick clicks on the pet itself (not its see-through
+    /// corners) turn click-through off again, so a pet set to click-through by accident can be
+    /// right-clicked again.
+    fn through_click(&mut self, t: f64) {
+        if !self.transparent {
+            self.last_through_click = None;
+            return;
+        }
+        let Some(c) = cursor_pos() else { return };
+        let on_pet = self.surface.as_ref().is_some_and(|s| s.alpha_at(c.x - self.pos.x, c.y - self.pos.y) > 24);
+        if !on_pet {
+            self.last_through_click = None;
+            return;
+        }
+        let (max_dt, slop_x, slop_y) = unsafe {
+            (GetDoubleClickTime() as f64 / 1000.0, GetSystemMetrics(SM_CXDOUBLECLK).max(4), GetSystemMetrics(SM_CYDOUBLECLK).max(4))
+        };
+        let double = self
+            .last_through_click
+            .is_some_and(|(t0, p)| t - t0 <= max_dt && (c.x - p.x).abs() <= slop_x && (c.y - p.y).abs() <= slop_y);
+        if !double {
+            self.last_through_click = Some((t, c));
+            return;
+        }
+        self.last_through_click = None;
+        self.settings.full_click_through = false;
+        self.apply_styles();
+        self.mark_dirty();
+        self.pet.boop();
     }
 
     // ---- window styles, tray, repair ----------------------------------------------------------
@@ -542,7 +579,7 @@ impl App {
         let dpi = unsafe { GetDpiForWindow(self.host) }.max(96);
         let size = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, dpi) }.clamp(16, 64) as u32;
         let logo = unsafe { LoadImageW(GetModuleHandleW(null()), 1 as *const u16, IMAGE_ICON, size as i32, size as i32, LR_DEFAULTCOLOR) };
-        let icon = if logo.is_null() { icon_from_pixmap(&render_icon(&self.skin, size, self.settings.eye_color)) } else { logo as HICON };
+        let icon = if logo.is_null() { icon_from_pixmap(&render_icon(&self.skin, size, EyeColor::Brown)) } else { logo as HICON };
         let old = std::mem::replace(&mut self.tray_icon, icon);
         self.update_tray();
         if !old.is_null() {
@@ -834,12 +871,6 @@ impl App {
             }
             sub(menu, size, "Size");
 
-            let eyes = CreatePopupMenu();
-            for (i, e) in EyeColor::ALL.iter().enumerate() {
-                add(eyes, ID_EYE + i as u32, e.name(), s.eye_color == *e);
-            }
-            sub(menu, eyes, "Eye colour");
-
             let kb = CreatePopupMenu();
             for (i, k) in KeyboardTheme::ALL.iter().enumerate() {
                 add(kb, ID_KEYBOARD + i as u32, k.name(), s.keyboard == *k);
@@ -946,11 +977,6 @@ impl App {
                 self.settings.size = (id - ID_SIZE) as usize;
                 self.mark_dirty();
             }
-            _ if in_range(ID_EYE, EyeColor::ALL.len()) => {
-                self.settings.eye_color = EyeColor::ALL[(id - ID_EYE) as usize];
-                self.refresh_tray_icon();
-                self.mark_dirty();
-            }
             _ if in_range(ID_KEYBOARD, KeyboardTheme::ALL.len()) => {
                 self.settings.keyboard = KeyboardTheme::ALL[(id - ID_KEYBOARD) as usize];
                 self.mark_dirty();
@@ -979,6 +1005,13 @@ impl App {
             ID_CLICK_THROUGH => {
                 self.toggle(|s| &mut s.full_click_through);
                 self.apply_styles();
+                if self.settings.full_click_through {
+                    self.push_job(Job::Message {
+                        title: "Full click-through".into(),
+                        text: "Clicks now go straight through your pet, so it can't be dragged or right-clicked.\n\nTo turn this off again, double-click your pet, press Ctrl+Alt+Shift+D, or use the tray icon.".into(),
+                        warning: false,
+                    });
+                }
             }
             ID_TOP => {
                 self.toggle(|s| &mut s.always_on_top);
@@ -1497,6 +1530,7 @@ pub fn run() -> i32 {
         track: None,
         last_song: None,
         last_playing_at: 0.0,
+        last_through_click: None,
     };
 
     let pet_hwnd = unsafe {

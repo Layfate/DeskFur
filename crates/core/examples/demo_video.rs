@@ -1,6 +1,6 @@
 //! Renders an HD showcase video of DeskFur from the real animation code: six short scenes
-//! (typing, the mouse, petting and zoomies, being picked up, a nap, and every coat), each
-//! with a different coat, on the same soft studio backdrop as the README GIFs.
+//! (typing, the mouse, petting and zoomies, being picked up, a nap, and the whole crew), each
+//! with a different pet, on the same soft studio backdrop as the README GIFs.
 //!
 //! It writes raw RGBA frames (1920 x 1200, 30 fps) to stdout, to pipe into ffmpeg:
 //!
@@ -292,14 +292,14 @@ fn emit(out: &mut impl Write, pm: &Pixmap) {
 
 fn main() {
     let scenes = [
-        Scene { name: "typing", caption: "Copies every key you type", skin: skin::tricolor, frames: 200, step: typing, sleep_after: None },
-        Scene { name: "mouse", caption: "Moves its mouse along with yours", skin: skin::blue_merle, frames: 165, step: mouse, sleep_after: None },
-        Scene { name: "pet", caption: "Pet it, or click fast for zoomies", skin: skin::fawn, frames: 170, step: petting, sleep_after: None },
-        Scene { name: "pickup", caption: "Pick it up and it drops its desk", skin: skin::sable, frames: 170, step: pickup, sleep_after: None },
-        Scene { name: "nap", caption: "Yawns, then naps while you're away", skin: skin::corgi, frames: 200, step: nap, sleep_after: Some(1.6) },
+        Scene { name: "typing", caption: "Copies every key you type", skin: skin::corgi, frames: 200, step: typing, sleep_after: None },
+        Scene { name: "mouse", caption: "Moves its mouse along with yours", skin: deskfur_core::coats::cat_orange, frames: 165, step: mouse, sleep_after: None },
+        Scene { name: "pet", caption: "Pet it, or click fast for zoomies", skin: deskfur_core::coats::bunny, frames: 170, step: petting, sleep_after: None },
+        Scene { name: "pickup", caption: "Pick it up and it drops its desk", skin: deskfur_core::coats::fox, frames: 170, step: pickup, sleep_after: None },
+        Scene { name: "nap", caption: "Yawns, then naps while you're away", skin: deskfur_core::coats::capybara, frames: 200, step: nap, sleep_after: Some(1.6) },
     ];
     let coats_frames = 120;
-    let coats_caption = "Five built-in coats, or bring your own skin";
+    let coats_caption = "Eleven pets, five colours each";
 
     let mut start = 0;
     for scene in &scenes {
@@ -350,15 +350,22 @@ fn main() {
         frame_no += scene.frames;
     }
 
-    // Every built-in coat side by side, looking up at the pointer, waving one after another.
-    let small = 1.3;
-    let coats: Vec<Skin> = skin::BUILTINS.iter().map(|(_, f)| f()).collect();
-    // Space the dogs by what is drawn (dog, desk and pad span about x 55..300 of the canvas),
-    // not by the canvas, so the row is evenly spread; their canvases may overlap.
+    // The whole crew in two rows (six, then five), looking up at the pointer, waving one after
+    // another.
+    let small = 1.06;
+    let coats: Vec<Skin> = deskfur_core::species::ALL.iter().map(|s| skin::species_default(*s)).collect();
+    // Space the pets by what is drawn (pet, desk and pad span about x 55..300 of the canvas),
+    // not by the canvas, so each row is evenly spread; their canvases may overlap.
     let drawn_mid = 180.0;
-    let n = coats.len() as f32;
+    let per_row = 6;
     let spots: Vec<Pt> = (0..coats.len())
-        .map(|k| pt(W as f32 * (k as f32 + 0.5) / n - drawn_mid * small, (H as f32 - 340.0 * small) / 2.0 - 70.0))
+        .map(|k| {
+            let (row, i) = (k / per_row, k % per_row);
+            let n = if row == 0 { per_row.min(coats.len()) } else { coats.len() - per_row };
+            let margin = 70.0;
+            let x = margin + (W as f32 - 2.0 * margin) * (i as f32 + 0.5) / n as f32;
+            pt(x - drawn_mid * small, 50.0 + row as f32 * 370.0 * small)
+        })
         .collect();
     let mut pets: Vec<Pet> = (0..coats.len()).map(|k| Pet::new(11 + k as u32)).collect();
     let mut renderers: Vec<Renderer> = (0..coats.len()).map(|_| Renderer::new(small)).collect();

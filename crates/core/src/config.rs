@@ -50,10 +50,6 @@ impl EyeColor {
             EyeColor::Green => rgb(0x58, 0x9C, 0x52),
         }
     }
-
-    fn parse(s: &str) -> Option<EyeColor> {
-        EyeColor::ALL.into_iter().find(|e| e.name().eq_ignore_ascii_case(s))
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,7 +186,6 @@ pub struct Settings {
     /// A built-in id (`corgi`) or an imported skin id.
     pub skin: String,
     pub size: usize,
-    pub eye_color: EyeColor,
     pub keyboard: KeyboardTheme,
     /// Diagonal backlight sweep across the keys.
     pub key_glow: bool,
@@ -229,7 +224,6 @@ impl Default for Settings {
         Settings {
             skin: BUILTIN_CORGI.into(),
             size: DEFAULT_SIZE,
-            eye_color: EyeColor::Brown,
             keyboard: KeyboardTheme::Cream,
             key_glow: false,
             show_keys: true,
@@ -259,7 +253,6 @@ impl Default for Settings {
 struct RawSettings {
     skin: Option<String>,
     size: Option<i64>,
-    eye_color: Option<String>,
     keyboard: Option<String>,
     key_glow: Option<bool>,
     show_keys: Option<bool>,
@@ -307,7 +300,6 @@ impl Settings {
         Settings {
             skin: r.skin.filter(|s| valid_skin_id(s)).unwrap_or(d.skin),
             size: r.size.and_then(|v| usize::try_from(v).ok()).filter(|&v| v < SIZE_SCALES.len()).unwrap_or(d.size),
-            eye_color: r.eye_color.as_deref().and_then(EyeColor::parse).unwrap_or(d.eye_color),
             keyboard: r.keyboard.as_deref().and_then(KeyboardTheme::parse).unwrap_or(d.keyboard),
             key_glow: r.key_glow.unwrap_or(d.key_glow),
             show_keys: r.show_keys.unwrap_or(d.show_keys),
@@ -347,7 +339,6 @@ impl Settings {
         let mut s = String::from("# DeskFur settings. Delete this file to reset everything.\n");
         s += &format!("skin = \"{}\"\n", if valid_skin_id(&self.skin) { self.skin.as_str() } else { BUILTIN_CORGI });
         s += &format!("size = {}\n", self.size.min(SIZE_SCALES.len() - 1));
-        s += &format!("eye_color = \"{}\"\n", self.eye_color.name());
         s += &format!("keyboard = \"{}\"\n", self.keyboard.name());
         s += &format!("frame_rate = \"{}\"\n", self.frame_rate.name());
         s += &format!("nap_minutes = {}\n", self.nap_minutes);
@@ -471,7 +462,6 @@ mod tests {
         let s = Settings {
             skin: "0123456789abcdef".into(),
             size: 4,
-            eye_color: EyeColor::Green,
             keyboard: KeyboardTheme::Sakura,
             key_glow: true,
             show_keys: false,
@@ -490,7 +480,6 @@ mod tests {
         let s = Settings::from_toml("skin = \"../../evil\"\nsize = 99\neye_color = \"purple\"\nchase = false\nwindow_x = 5\n");
         assert_eq!(s.skin, BUILTIN_CORGI);
         assert_eq!(s.size, DEFAULT_SIZE);
-        assert_eq!(s.eye_color, EyeColor::Brown);
         assert!(!s.chase);
         assert_eq!(s.window_pos, None);
         let s = Settings::from_toml("nap_minutes = 7\n");

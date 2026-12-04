@@ -70,6 +70,15 @@ impl Surface {
         unsafe { std::slice::from_raw_parts_mut(self.bits, (self.width * self.height * 4) as usize) }
     }
 
+    /// Opacity of the last presented frame at (x, y), or 0 outside it.
+    pub fn alpha_at(&self, x: i32, y: i32) -> u8 {
+        if x < 0 || y < 0 || x >= self.width || y >= self.height {
+            return 0;
+        }
+        // SAFETY: (x, y) is inside the width * height * 4 buffer.
+        unsafe { *self.bits.add(((y * self.width + x) * 4 + 3) as usize) }
+    }
+
     /// Copies premultiplied RGBA into premultiplied BGRA. With `background`, composites onto
     /// that solid colour and makes every pixel opaque (stream mode).
     pub fn copy_from(&mut self, pixmap: &Pixmap, background: Option<[u8; 3]>) {

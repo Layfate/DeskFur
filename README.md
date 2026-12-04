@@ -130,7 +130,7 @@ Keys are checked offline with a signature, so activating needs no internet and D
 
 1. Download **`DeskFur-Windows-x64.exe`** from [Releases](https://github.com/Layfate/DeskFur/releases/latest), or `DeskFur-Windows-x64.zip` for the app together with the skin templates.
 2. Run it. No installation is needed.
-3. Right-click your pet or its tray icon to open the menu: pet, music, size, eye colour, keyboard theme, behaviour, click-through, position lock, always on top, stream mode and start with Windows.
+3. Right-click your pet or its tray icon to open the menu: pet, music, size, keyboard theme, behaviour, click-through, position lock, always on top, stream mode and start with Windows.
 4. Drag your pet to move it. Its position is remembered.
 
 Settings are saved in `%APPDATA%\DeskFur\config.toml`.
@@ -142,7 +142,7 @@ Settings are saved in `%APPDATA%\DeskFur\config.toml`.
 
 | Option | What it does |
 | :--- | :--- |
-| **Click-through** | Toggle with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>. While it is on, hold <kbd>Alt</kbd> to drag or right-click your pet. Launching `DeskFur.exe` again also turns it off and opens the menu. |
+| **Click-through** | Toggle with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>. While it is on, double-click your pet to turn it off, or hold <kbd>Alt</kbd> to drag or right-click your pet. Launching `DeskFur.exe` again also turns it off and opens the menu. |
 | **Restart as administrator** | Games running as administrator hide keystrokes from normal apps. Restart DeskFur elevated to see them. |
 | **Stream mode** | Draws your pet on a solid `#00FF00` background for chroma keying in OBS. |
 | **Frame rate** | *Smooth* (default) matches your display's refresh rate while animating and drops to 30 fps when idle. *Balanced* caps at 60 fps and *Power saver* at 30 fps. |

@@ -49,7 +49,7 @@ dependencies = [
 
 [[package]]
 name = "deskfur"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "deskfur-core",
  "deskfur-windows",
@@ -57,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "deskfur-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ed25519-compact",
  "serde",
@@ -67,14 +67,14 @@ dependencies = [
 
 [[package]]
 name = "deskfur-web"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "deskfur-core",
 ]
 
 [[package]]
 name = "deskfur-windows"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "deskfur-core",
  "windows",
