@@ -1,15 +1,15 @@
 //! Renders film strips of *intermediate* animation frames (not just start and end poses) for
 //! every kind of limb motion, to check that legs stay attached and outlines stay clean.
-//! Run with `cargo run --release -p deskcorgi-core --example render_sequences`.
+//! Run with `cargo run --release -p deskfur-core --example render_sequences`.
 //! Writes `out/seq_<skin>_<n>.png`; each row is one sequence, left to right in time.
 
 use std::path::Path;
 
-use deskcorgi_core::geom::pt;
-use deskcorgi_core::keymap::key;
-use deskcorgi_core::skin::corgi;
-use deskcorgi_core::tiny_skia::{Color, IntRect, Pixmap, PixmapPaint, Transform};
-use deskcorgi_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet, Pose, RenderOptions, Renderer, Skin};
+use deskfur_core::geom::pt;
+use deskfur_core::keymap::key;
+use deskfur_core::skin::corgi;
+use deskfur_core::tiny_skia::{Color, IntRect, Pixmap, PixmapPaint, Transform};
+use deskfur_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet, Pose, RenderOptions, Renderer, Skin};
 
 const FPS: f32 = 60.0;
 const FRAMES_PER_ROW: usize = 10;

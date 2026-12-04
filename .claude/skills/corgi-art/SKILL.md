@@ -1,6 +1,6 @@
 ---
 name: corgi-art
-description: Draw, redraw or polish DeskCorgi's dog art (head, face markings, muzzle, ears, nose, torso, chest fur, 2.5D head-turn keyframes, line weights and shading) by editing art/corgi.toml and checking it with the no-recompile art tool. Use for any change to how the corgi looks, a new 2D or 2.5D detail, or a "make the corgi cuter/better" request.
+description: Draw, redraw or polish DeskFur's dog art (head, face markings, muzzle, ears, nose, torso, chest fur, 2.5D head-turn keyframes, line weights and shading) by editing art/corgi.toml and checking it with the no-recompile art tool. Use for any change to how the corgi looks, a new 2D or 2.5D detail, or a "make the corgi cuter/better" request.
 ---
 
 # Corgi art
@@ -14,7 +14,7 @@ unless the change needs a new part or a new kind of drawing (then add the part t
 
 1. Snapshot first: copy `art/corgi.toml` to the scratchpad as `before.toml`.
 2. Edit the paths or `[style]` numbers.
-3. `cargo run -q -p deskcorgi-core --example art -- check`. Fix every ISSUE before looking at
+3. `cargo run -q -p deskfur-core --example art -- check`. Fix every ISSUE before looking at
    any picture. It costs no image tokens.
 4. Look at **one small, targeted** sheet:
    - a face detail: `sheet --view head --pose idle --turn 0,1 --cell 230 --compare before.toml`
@@ -23,7 +23,7 @@ unless the change needs a new part or a new kind of drawing (then add the part t
    - before finishing: `sheet --view head --pose idle,happy --turn 0,1 --cell 150`
 5. When a change should be invisible (a refactor, tidying a path), use `diff before.toml`
    instead of a picture.
-6. Repeat 2–4. Then run `cargo test -p deskcorgi-core`.
+6. Repeat 2–4. Then run `cargo test -p deskfur-core`.
 
 Rules: one Read of `out/art/sheet.png` per iteration. Never read a full-resolution render to
 judge a shape. Use `--compare` whenever you are judging whether a change helped.

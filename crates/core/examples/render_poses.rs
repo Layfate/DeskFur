@@ -1,12 +1,12 @@
 //! Renders a contact sheet of poses for both built-in skins to `out/poses.png`.
-//! Run with `cargo run -p deskcorgi-core --example render_poses [scale]`.
+//! Run with `cargo run -p deskfur-core --example render_poses [scale]`.
 
 use std::path::Path;
 
-use deskcorgi_core::geom::{pt, Pt};
-use deskcorgi_core::keymap::key;
-use deskcorgi_core::skin::corgi;
-use deskcorgi_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet, Pose, RenderOptions, Renderer, Skin};
+use deskfur_core::geom::{pt, Pt};
+use deskfur_core::keymap::key;
+use deskfur_core::skin::corgi;
+use deskfur_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet, Pose, RenderOptions, Renderer, Skin};
 use tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
 
 const FPS: f32 = 30.0;
@@ -98,7 +98,7 @@ const SCENARIOS: [&str; 10] = ["idle", "look right", "typing", "mouse + click", 
 fn main() {
     let scale: f32 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(1.0);
     let skins = [corgi()];
-    let (cw, ch) = deskcorgi_core::render::pixel_size(scale);
+    let (cw, ch) = deskfur_core::render::pixel_size(scale);
     let cols = SCENARIOS.len().min(5) as u32;
     let rows_per_skin = (SCENARIOS.len() as u32).div_ceil(cols);
     let mut sheet = Pixmap::new(cw * cols, ch * rows_per_skin * skins.len() as u32).unwrap();
@@ -126,7 +126,7 @@ fn main() {
         bg.fill(Color::from_rgba8(0xE8, 0xEE, 0xF3, 255));
         bg.draw_pixmap(0, 0, pm.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
         bg.save_png(out.join(format!("{}.png", skin.name.to_lowercase().replace(' ', "_")))).unwrap();
-        let icon = deskcorgi_core::render::render_icon(skin, 64, deskcorgi_core::config::EyeColor::Brown);
+        let icon = deskfur_core::render::render_icon(skin, 64, deskfur_core::config::EyeColor::Brown);
         icon.save_png(out.join(format!("icon_{}.png", skin.name.to_lowercase().replace(' ', "_")))).unwrap();
     }
     let _ = Pt::ZERO;

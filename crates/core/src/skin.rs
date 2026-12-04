@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use crate::color::{rgb, Rgba};
 use crate::geom::{pt, Pt};
+use crate::species::Species;
 
 pub const FORMAT_VERSION: i64 = 1;
 pub const MAX_FILE_BYTES: usize = 2 * 1024 * 1024;
@@ -28,6 +29,8 @@ pub const BUILTIN_CORGI: &str = "corgi";
 pub struct Skin {
     pub name: String,
     pub author: String,
+    /// Which animal this coat is for: picks the art and the renderer's species traits.
+    pub species: Species,
     pub palette: Palette,
     pub shape: Shape,
     pub regions: Vec<Region>,
@@ -72,6 +75,10 @@ pub enum TailStyle {
     Curl,
     /// Long fluffy tail.
     Plume,
+    /// Long slim tail curving up (cat).
+    Thin,
+    /// No tail at all (frog).
+    None,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,7 +229,8 @@ pub fn corgi() -> Skin {
     let white = rgb(0xFF, 0xF8, 0xEE);
     Skin {
         name: "Corgi".into(),
-        author: "DeskCorgi".into(),
+        author: "DeskFur".into(),
+        species: Species::Corgi,
         palette: Palette {
             body,
             body_shade: Some(rgb(0xD9, 0x7C, 0x2C)),
@@ -269,7 +277,7 @@ pub fn corgi() -> Skin {
 
 /// A smooth, slightly wobbly blob (a merle patch or a tan point) as a polygon, rounded to
 /// 0.1 so it writes to a skin file and reads back exactly. `wobble` (0..) makes it uneven.
-fn blob(c: Pt, rx: f32, ry: f32, rot: f32, wobble: f32, seed: f32) -> Vec<Pt> {
+pub(crate) fn blob(c: Pt, rx: f32, ry: f32, rot: f32, wobble: f32, seed: f32) -> Vec<Pt> {
     let n = 28;
     (0..n)
         .map(|i| {
@@ -281,7 +289,7 @@ fn blob(c: Pt, rx: f32, ry: f32, rot: f32, wobble: f32, seed: f32) -> Vec<Pt> {
         .collect()
 }
 
-fn patch(space: Space, color: Rgba, points: Vec<Pt>) -> Mark {
+pub(crate) fn patch(space: Space, color: Rgba, points: Vec<Pt>) -> Mark {
     Mark { space, kind: MarkKind::Polygon, color, width: 2.0, points }
 }
 
@@ -402,9 +410,74 @@ pub fn sable() -> Skin {
 /// Builds a built-in skin.
 pub type SkinFn = fn() -> Skin;
 
-/// The built-in dogs, in menu order: (id, constructor).
-pub const BUILTINS: [(&str, SkinFn); 5] =
-    [(BUILTIN_CORGI, corgi), ("tricolor", tricolor), ("blue_merle", blue_merle), ("fawn", fawn), ("sable", sable)];
+/// The built-in coats, in menu order (each species' default coat first): (id, constructor).
+pub const BUILTINS: [(&str, SkinFn); 55] = [
+    (BUILTIN_CORGI, corgi),
+    ("tricolor", tricolor),
+    ("blue_merle", blue_merle),
+    ("fawn", fawn),
+    ("sable", sable),
+    ("cat", crate::coats::cat),
+    ("cat_orange", crate::coats::cat_orange),
+    ("cat_black", crate::coats::cat_black),
+    ("cat_siamese", crate::coats::cat_siamese),
+    ("cat_calico", crate::coats::cat_calico),
+    ("capybara", crate::coats::capybara),
+    ("capybara_honey", crate::coats::capybara_honey),
+    ("capybara_cocoa", crate::coats::capybara_cocoa),
+    ("capybara_cream", crate::coats::capybara_cream),
+    ("capybara_smoky", crate::coats::capybara_smoky),
+    ("hamster", crate::coats::hamster),
+    ("hamster_cream", crate::coats::hamster_cream),
+    ("hamster_winter", crate::coats::hamster_winter),
+    ("hamster_bear", crate::coats::hamster_bear),
+    ("hamster_cinnamon", crate::coats::hamster_cinnamon),
+    ("axolotl", crate::coats::axolotl),
+    ("axolotl_leucistic", crate::coats::axolotl_leucistic),
+    ("axolotl_golden", crate::coats::axolotl_golden),
+    ("axolotl_wild", crate::coats::axolotl_wild),
+    ("axolotl_blue", crate::coats::axolotl_blue),
+    ("penguin", crate::coats::penguin),
+    ("penguin_blue", crate::coats::penguin_blue),
+    ("penguin_chick", crate::coats::penguin_chick),
+    ("penguin_rockhopper", crate::coats::penguin_rockhopper),
+    ("penguin_emperor", crate::coats::penguin_emperor),
+    ("panda", crate::coats::panda),
+    ("panda_brown", crate::coats::panda_brown),
+    ("panda_sakura", crate::coats::panda_sakura),
+    ("panda_denim", crate::coats::panda_denim),
+    ("panda_lavender", crate::coats::panda_lavender),
+    ("bunny", crate::coats::bunny),
+    ("bunny_snow", crate::coats::bunny_snow),
+    ("bunny_grey", crate::coats::bunny_grey),
+    ("bunny_chocolate", crate::coats::bunny_chocolate),
+    ("bunny_dutch", crate::coats::bunny_dutch),
+    ("frog", crate::coats::frog),
+    ("frog_blue", crate::coats::frog_blue),
+    ("frog_golden", crate::coats::frog_golden),
+    ("frog_tomato", crate::coats::frog_tomato),
+    ("frog_lilac", crate::coats::frog_lilac),
+    ("fox", crate::coats::fox),
+    ("fox_arctic", crate::coats::fox_arctic),
+    ("fox_silver", crate::coats::fox_silver),
+    ("fox_fennec", crate::coats::fox_fennec),
+    ("fox_golden", crate::coats::fox_golden),
+    ("koala", crate::coats::koala),
+    ("koala_brown", crate::coats::koala_brown),
+    ("koala_snow", crate::coats::koala_snow),
+    ("koala_charcoal", crate::coats::koala_charcoal),
+    ("koala_lilac", crate::coats::koala_lilac),
+];
+
+/// The default coat of a species (its built-in skin with the species' own id).
+pub fn species_default(s: Species) -> Skin {
+    builtin(s.id()).unwrap_or_else(corgi)
+}
+
+/// The built-in coats of a species, in menu order: (id, constructor).
+pub fn coats_of(s: Species) -> Vec<(&'static str, SkinFn)> {
+    BUILTINS.iter().copied().filter(|(_, f)| f().species == s).collect()
+}
 
 pub fn builtin(id: &str) -> Option<Skin> {
     BUILTINS.iter().find(|(b, _)| *b == id).map(|(_, f)| f())
@@ -420,6 +493,7 @@ struct RawSkin {
     format_version: Option<i64>,
     name: Option<String>,
     author: Option<String>,
+    species: Option<String>,
     palette: Option<RawPalette>,
     shape: RawShape,
     regions: Vec<RawRegion>,
@@ -546,7 +620,7 @@ pub fn parse_skin(text: &str) -> Result<Skin, String> {
     match raw.format_version {
         None => return Err("format_version is missing (it should be 1)".into()),
         Some(v) if v > FORMAT_VERSION => {
-            return Err(format!("this skin needs a newer DeskCorgi (format_version {v}); please update DeskCorgi"))
+            return Err(format!("this skin needs a newer DeskFur (format_version {v}); please update DeskFur"))
         }
         Some(v) if v < 1 => return Err(format!("format_version must be 1, got {v}")),
         Some(_) => {}
@@ -558,6 +632,13 @@ pub fn parse_skin(text: &str) -> Result<Skin, String> {
     }
     let author: String = raw.author.as_deref().unwrap_or("").trim().chars().take(MAX_NAME_CHARS).collect();
 
+    let species = match raw.species.as_deref() {
+        None => Species::Corgi,
+        Some(id) => Species::from_id(id.trim()).ok_or_else(|| {
+            let ids: Vec<&str> = crate::species::ALL.iter().map(|s| s.id()).collect();
+            format!("species must be one of {}, got \"{id}\"", ids.join(", "))
+        })?,
+    };
     let rp = raw.palette.ok_or("the [palette] table is missing")?;
     let body = color_field("palette.body", &rp.body)?.ok_or("palette.body is required")?;
     let belly = color_field("palette.belly", &rp.belly)?.unwrap_or_else(|| body.mix(rgb(255, 250, 242), 0.82));
@@ -585,14 +666,18 @@ pub fn parse_skin(text: &str) -> Result<Skin, String> {
         iris: color_field("palette.iris", &rp.iris)?,
     };
 
-    let d = corgi().shape;
+    let d = species_default(species).shape;
     let s = raw.shape;
     let tail_style = match s.tail_style.as_deref() {
         None => d.tail_style,
         Some("stub") => TailStyle::Stub,
         Some("curl") => TailStyle::Curl,
         Some("plume") => TailStyle::Plume,
-        Some(other) => return Err(format!("shape.tail_style must be \"stub\", \"curl\" or \"plume\", got \"{other}\"")),
+        Some("thin") => TailStyle::Thin,
+        Some("none") => TailStyle::None,
+        Some(other) => {
+            return Err(format!("shape.tail_style must be \"stub\", \"curl\", \"plume\", \"thin\" or \"none\", got \"{other}\""))
+        }
     };
     let face = match s.face.as_deref() {
         None => d.face,
@@ -682,7 +767,7 @@ pub fn parse_skin(text: &str) -> Result<Skin, String> {
         marks.push(Mark { space, kind, color, width, points });
     }
 
-    Ok(Skin { name, author, palette, shape, regions, marks })
+    Ok(Skin { name, author, species, palette, shape, regions, marks })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -723,10 +808,11 @@ impl Skin {
         let mut o = String::new();
         let p = &self.palette;
         let s = &self.shape;
-        let _ = writeln!(o, "# DeskCorgi skin. Every value is optional except format_version, name and palette.body.");
+        let _ = writeln!(o, "# DeskFur skin. Every value is optional except format_version, name and palette.body.");
         let _ = writeln!(o, "format_version = {FORMAT_VERSION}");
         let _ = writeln!(o, "name = {}", toml_string(&self.name));
         let _ = writeln!(o, "author = {}", toml_string(&self.author));
+        let _ = writeln!(o, "species = \"{}\"  # corgi, cat, capybara, hamster, axolotl, penguin, panda, bunny, frog, fox or koala", self.species.id());
         let _ = writeln!(o, "\n[palette]");
         let mut color = |k: &str, c: Option<Rgba>| {
             if let Some(c) = c {
@@ -775,6 +861,8 @@ impl Skin {
             TailStyle::Stub => "stub",
             TailStyle::Curl => "curl",
             TailStyle::Plume => "plume",
+            TailStyle::Thin => "thin",
+            TailStyle::None => "none",
         };
         let face = match s.face {
             FacePattern::None => "none",
@@ -786,7 +874,7 @@ impl Skin {
             Chest::Ruff => "ruff",
             Chest::Bib => "bib",
         };
-        let _ = writeln!(o, "tail_style = \"{tail}\"  # stub, curl or plume");
+        let _ = writeln!(o, "tail_style = \"{tail}\"  # stub, curl, plume, thin or none");
         let _ = writeln!(o, "face = \"{face}\"  # none, blaze or urajiro");
         let _ = writeln!(o, "chest = \"{chest}\"  # none, ruff or bib");
         let _ = writeln!(o, "brows = {}", s.brows);
@@ -973,7 +1061,7 @@ mod tests {
     fn rejections_have_clear_messages() {
         let cases: &[(&str, &str)] = &[
             ("name = \"x\"\n[palette]\nbody = \"#000000\"\n", "format_version is missing"),
-            ("format_version = 2\nname = \"x\"\n[palette]\nbody = \"#000000\"\n", "newer DeskCorgi"),
+            ("format_version = 2\nname = \"x\"\n[palette]\nbody = \"#000000\"\n", "newer DeskFur"),
             ("format_version = 1\nname = \"  \"\n[palette]\nbody = \"#000000\"\n", "name is missing"),
             ("format_version = 1\nname = \"x\"\n", "[palette] table is missing"),
             ("format_version = 1\nname = \"x\"\n[palette]\nbelly = \"#000000\"\n", "palette.body is required"),
@@ -1017,9 +1105,9 @@ mod tests {
 
     #[test]
     fn import_list_load_delete() {
-        let dir = std::env::temp_dir().join(format!("deskcorgi-skin-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("deskfur-skin-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let src = std::env::temp_dir().join(format!("deskcorgi-src-{}.toml", std::process::id()));
+        let src = std::env::temp_dir().join(format!("deskfur-src-{}.toml", std::process::id()));
         std::fs::write(&src, MINIMAL).unwrap();
         let entry = import_file(&src, &dir).unwrap();
         assert_eq!(entry.name, "Mini");
@@ -1041,7 +1129,7 @@ mod tests {
         for (id, f) in BUILTINS {
             let file = format!("{id}.toml");
             let text = std::fs::read_to_string(root.join(&file)).expect("template file exists");
-            assert_eq!(text.replace("\r\n", "\n"), f().to_toml(), "{file} is out of date: run `cargo run -p deskcorgi-core --example export_skins`");
+            assert_eq!(text.replace("\r\n", "\n"), f().to_toml(), "{file} is out of date: run `cargo run -p deskfur-core --example export_skins`");
         }
     }
 }

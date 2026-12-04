@@ -1,7 +1,7 @@
 //! Raw Input: reads keyboard and mouse at the device level, so the dog keeps reacting
 //! while games or other apps have focus (RIDEV_INPUTSINK). Read-only, no hooks injected.
 
-use deskcorgi_core::keymap::{key, key_from_set1, label_from_set1, KeyId};
+use deskfur_core::keymap::{key, key_from_set1, label_from_set1, KeyId};
 use windows_sys::Win32::Foundation::{HWND, LPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, MAPVK_VK_TO_VSC_EX};
 use windows_sys::Win32::UI::Input::{

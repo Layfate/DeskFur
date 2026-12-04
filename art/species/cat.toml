@@ -1,0 +1,69 @@
+# DeskFur art: a tuxedo cat. Laid over art/corgi.toml: only the parts below differ from the corgi.
+# Spaces and part ids: art/README.md. Check: cargo run -q -p deskfur-core --example art -- check --species cat
+format_version = 1
+
+[style]
+ear_inner_fade = 0.35
+
+[[part]]
+id = "head"
+symmetric = true
+note = "Round, slightly wide cat head with soft cheeks."
+d = """
+M 0 -47
+C 28 -47 49 -40 56 -18
+C 62 4 63 26 46 38
+C 32 48 16 49 0 49
+C -16 49 -32 48 -46 38
+C -63 26 -62 4 -56 -18
+C -49 -40 -28 -47 0 -47 Z
+"""
+
+[[part]]
+id = "face.blaze"
+symmetric = true
+note = "Tuxedo: white lower face rising to a point between the eyes."
+d = """
+M 0 -4
+C 3 -4 6 4 9 11
+C 13 19 22 22 32 22
+C 46 22 60 24 66 34
+C 72 48 40 74 0 74
+C -40 74 -72 48 -66 34
+C -60 24 -46 22 -32 22
+C -22 22 -13 19 -9 11
+C -6 4 -3 -4 0 -4 Z
+"""
+
+[[part]]
+id = "muzzle"
+symmetric = true
+note = "Two round whisker pads."
+d = """
+M 0 21
+C 5 18 16 19 16 27
+C 16 33 6 35 0 31
+C -6 35 -16 33 -16 27
+C -16 19 -5 18 0 21 Z
+"""
+
+[[part]]
+id = "nose"
+symmetric = true
+note = "Small pink triangle nose."
+d = "M -4.6 -2.4 C -4.6 -4.8 4.6 -4.8 4.6 -2.4 C 4.6 -0.2 1.4 2.6 0 2.8 C -1.4 2.6 -4.6 -0.2 -4.6 -2.4 Z"
+
+[[part]]
+id = "nose.shine"
+d = "M -0.1 -2.6 C -0.1 -2.21 -0.68 -1.9 -1.4 -1.9 C -2.12 -1.9 -2.7 -2.21 -2.7 -2.6 C -2.7 -2.99 -2.12 -3.3 -1.4 -3.3 C -0.68 -3.3 -0.1 -2.99 -0.1 -2.6 Z"
+
+[[part]]
+id = "ear.outer"
+symmetric = true
+note = "Pointed cat ear."
+d = "M -50 0 C -47 -32 -26 -72 -7 -95 C -3 -100 3 -100 7 -95 C 26 -72 47 -32 50 0 C 20 7 -20 7 -50 0 Z"
+
+[[part]]
+id = "ear.inner"
+symmetric = true
+d = "M -29 -5 C -26 -30 -13 -55 -3.5 -72 C -1.5 -76 1.5 -76 3.5 -72 C 13 -55 26 -30 29 -5 C 10 -1 -10 -1 -29 -5 Z"

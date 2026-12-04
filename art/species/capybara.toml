@@ -1,0 +1,57 @@
+# DeskFur art: a capybara. Laid over art/corgi.toml: only the parts below differ from the corgi.
+# Spaces and part ids: art/README.md. Check: cargo run -q -p deskfur-core --example art -- check --species capybara
+format_version = 1
+
+[style]
+crown_shine = 0.16
+chin_shadow = 0.16
+
+[[part]]
+id = "head"
+symmetric = true
+note = "Boxy, calm head: flat crown, straight cheeks."
+d = """
+M 0 -44
+C 30 -44 52 -41 55 -18
+C 58 4 58 30 46 41
+C 34 51 16 52 0 52
+C -16 52 -34 51 -46 41
+C -58 30 -58 4 -55 -18
+C -52 -41 -30 -44 0 -44 Z
+"""
+
+[[part]]
+id = "muzzle"
+symmetric = true
+note = "Big blunt snout reaching up between the eyes (darker than the face)."
+d = """
+M 0 -6
+C 20 -6 36 0 37 18
+C 38 38 24 48 0 48
+C -24 48 -38 38 -37 18
+C -36 0 -20 -6 0 -6 Z
+"""
+
+[[part]]
+id = "nose"
+note = "Two slit nostrils, wide apart on the top of the snout."
+d = "M -8.41 0.85 C -9.34 2.6 -10.81 3.65 -11.69 3.18 C -12.57 2.71 -12.52 0.91 -11.59 -0.85 C -10.66 -2.6 -9.19 -3.65 -8.31 -3.18 C -7.43 -2.71 -7.48 -0.91 -8.41 0.85 Z M 11.59 -0.85 C 12.52 0.91 12.57 2.71 11.69 3.18 C 10.81 3.65 9.34 2.6 8.41 0.85 C 7.48 -0.91 7.43 -2.71 8.31 -3.18 C 9.19 -3.65 10.66 -2.6 11.59 -0.85 Z"
+
+[[part]]
+id = "nose.shine"
+d = "M -9.96 -1.37 C -10.17 -0.98 -10.53 -0.76 -10.78 -0.89 C -11.02 -1.02 -11.05 -1.44 -10.84 -1.83 C -10.63 -2.22 -10.27 -2.44 -10.02 -2.31 C -9.78 -2.18 -9.75 -1.76 -9.96 -1.37 Z M 10.04 -1.83 C 10.25 -1.44 10.22 -1.02 9.98 -0.89 C 9.73 -0.76 9.37 -0.98 9.16 -1.37 C 8.95 -1.76 8.98 -2.18 9.22 -2.31 C 9.47 -2.44 9.83 -2.22 10.04 -1.83 Z"
+
+[[part]]
+id = "ear.outer"
+symmetric = true
+note = "Tiny round ear."
+d = "M -50 0 C -58 -46 -32 -82 0 -82 C 32 -82 58 -46 50 0 C 20 7 -20 7 -50 0 Z"
+
+[[part]]
+id = "ear.inner"
+symmetric = true
+d = "M -30 -6 C -34 -36 -18 -60 0 -60 C 18 -60 34 -36 30 -6 C 10 -1 -10 -1 -30 -6 Z"
+
+[[part]]
+id = "blush"
+d = "M -34 14 C -34 17.59 -38.48 20.5 -44 20.5 C -49.52 20.5 -54 17.59 -54 14 C -54 10.41 -49.52 7.5 -44 7.5 C -38.48 7.5 -34 10.41 -34 14 Z"

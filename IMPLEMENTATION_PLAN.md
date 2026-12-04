@@ -1,11 +1,11 @@
-# DeskCorgi — Implementation Plan
+# DeskFur — Implementation Plan
 
 > A tiny, native, cross-platform desktop dog that sits behind a little keyboard and mirrors your real keyboard and mouse input.
-> **Reference project:** [KuroCat](https://github.com/chanke17/KuroCat) (MIT), a native desktop cat doing the same job in Swift / C++17. DeskCorgi follows its architecture and lessons, rewritten in Rust with original dog designs (see §12).
+> **Reference project:** [KuroCat](https://github.com/chanke17/KuroCat) (MIT), a native desktop cat doing the same job in Swift / C++17. DeskFur follows its architecture and lessons, rewritten in Rust with original dog designs (see §12).
 > Built-in characters: **Corgi** (default) and **Shiba Inu**, swappable live from the menu.
 > Language: **Rust**.
 >
-> **Status (2026-11-25):** M0–M3 are done for Windows: `DeskCorgi.exe` is ~950 KB, uses ~14 MB of RAM, animates in step with the display refresh (vsync-paced, e.g. 75/120/144 fps) while active, uses ~0.9% CPU on a 16-thread machine, and has 47 passing tests. Linux and macOS (M4–M6) are next.
+> **Status (2026-11-25):** M0–M3 are done for Windows: `DeskFur.exe` is ~950 KB, uses ~14 MB of RAM, animates in step with the display refresh (vsync-paced, e.g. 75/120/144 fps) while active, uses ~0.9% CPU on a 16-thread machine, and has 47 passing tests. Linux and macOS (M4–M6) are next.
 
 ---
 
@@ -27,7 +27,7 @@
 ## 2. Character design
 
 ### 2.1 How the dogs are drawn (adopted from KuroCat)
-KuroCat does **not** use sprite sheets or PNG layers. The pet is **vector-drawn in code every frame** from a small data file (colours + body shape numbers + vector markings). DeskCorgi does the same:
+KuroCat does **not** use sprite sheets or PNG layers. The pet is **vector-drawn in code every frame** from a small data file (colours + body shape numbers + vector markings). DeskFur does the same:
 
 - No artist is needed to ship v1, and the binary stays small (no embedded images).
 - Head turning, paws reaching for keys and ear/tail motion come from real geometry, not from swapping frames.
@@ -75,7 +75,7 @@ KuroCat does **not** use sprite sheets or PNG layers. The pet is **vector-drawn 
 ### 3.1 Principles (copied from KuroCat's `docs/skin-format.md`)
 - One UTF-8 text file per skin, with a size cap (KuroCat: 2 MB).
 - **Numbers are clamped** to their legal range, **unknown fields are ignored** (forward compatible), and **type errors / bad colours / missing required fields reject the whole file** with a clear message.
-- A `format_version` field. A newer version is rejected with "please update DeskCorgi".
+- A `format_version` field. A newer version is rejected with "please update DeskFur".
 - Built-in skins are written in code and also shipped as template files, so community skins can start from them.
 
 ### 3.2 Coordinate system: part spaces
@@ -97,7 +97,7 @@ The full, commented templates are `skins/corgi.toml` and `skins/shiba.toml` (gen
 ```toml
 format_version = 1
 name   = "Corgi"
-author = "DeskCorgi"
+author = "DeskFur"
 
 [palette]          # only `body` is required; the rest are derived if missing
 body = "#E9933F"   # also: body_shade, belly, legs, paws, pads, ear_outer, ear_inner, nose, mouth,
@@ -126,7 +126,7 @@ Draw order: base colour → regions → marks → eyes / nose → paws. Optional
 
 ### 3.4 Where skins live
 - Corgi and Shiba are **built into the binary** as Rust constants (no file I/O needed).
-- Imported skins are validated, then copied to the config dir under a content hash (KuroCat uses FNV-1a 64): `%APPDATA%\DeskCorgi\skins\`, `~/.local/share/deskcorgi/skins/`, `~/Library/Application Support/DeskCorgi/skins/`.
+- Imported skins are validated, then copied to the config dir under a content hash (KuroCat uses FNV-1a 64): `%APPDATA%\DeskFur\skins\`, `~/.local/share/deskfur/skins/`, `~/Library/Application Support/DeskFur/skins/`.
 
 ---
 
@@ -134,7 +134,7 @@ Draw order: base colour → regions → marks → eyes / nose → paws. Optional
 
 ### 4.1 Workspace layout
 ```
-deskcorgi/
+deskfur/
   Cargo.toml                 # workspace
   crates/
     core/                    # pure Rust, no OS code, fully unit-tested
@@ -154,7 +154,7 @@ deskcorgi/
   .github/workflows/release.yml
 ```
 
-**Key idea:** `core` renders each frame into a plain RGBA pixel buffer. Each platform crate only has to (1) create a transparent always-on-top window, (2) copy the buffer to it, and (3) send input events to `core`. KuroCat duplicates its renderer three times (Swift, Windows C++, Linux C++), about 6,000 lines each. DeskCorgi avoids that by keeping **one** renderer in `core`.
+**Key idea:** `core` renders each frame into a plain RGBA pixel buffer. Each platform crate only has to (1) create a transparent always-on-top window, (2) copy the buffer to it, and (3) send input events to `core`. KuroCat duplicates its renderer three times (Swift, Windows C++, Linux C++), about 6,000 lines each. DeskFur avoids that by keeping **one** renderer in `core`.
 
 ### 4.2 Data flow
 ```
@@ -213,7 +213,7 @@ Avoid `winit` and GUI frameworks on Windows to keep the binary small.
 
 ### 5.3 macOS
 - Borderless `NSWindow`, clear background, `level = .floating`, `ignoresMouseEvents` for click-through. Menu-bar app with no Dock icon.
-- Input: **IOHIDManager** (HID layer, unaffected by IME switching, sees standalone modifiers and Fn) plus a listen-only **CGEventTap**, as KuroCat does. Requires **Input Monitoring** permission. Show a friendly first-run prompt with a "Restart DeskCorgi" button.
+- Input: **IOHIDManager** (HID layer, unaffected by IME switching, sees standalone modifiers and Fn) plus a listen-only **CGEventTap**, as KuroCat does. Requires **Input Monitoring** permission. Show a friendly first-run prompt with a "Restart DeskFur" button.
 - While full click-through is on, hold `⌥ Option` to drag or right-click.
 - Universal binary (arm64 + x86_64) via `lipo`. Autostart via LaunchAgent / `SMAppService`.
 
@@ -255,7 +255,7 @@ Check size regularly with `cargo bloat --release`.
 - Restart as administrator (Windows)
 - Quit
 
-Settings saved to TOML in the OS config dir (`%APPDATA%\DeskCorgi`, `~/.config/deskcorgi`, `~/Library/Application Support/DeskCorgi`).
+Settings saved to TOML in the OS config dir (`%APPDATA%\DeskFur`, `~/.config/deskfur`, `~/Library/Application Support/DeskFur`).
 
 ---
 
@@ -310,7 +310,7 @@ Times are rough estimates for one person working part-time.
 ## 9. Testing
 
 - **Unit tests in `core`:** state transitions with a fake clock, WPM counter, keymap, skin parsing (good file, clamped values, unknown fields, each rejection message), spring stability.
-- **Pose snapshot tests:** render *every built-in skin × a fixed set of poses* (idle, typing, head turned, chase, sleep, scruff…) to PNG and compare against saved images. KuroCat does 4 skins × 19 poses byte-for-byte in `tests/linux-render/render_poses.cpp`. Because DeskCorgi has a single renderer, this covers every platform at once.
+- **Pose snapshot tests:** render *every built-in skin × a fixed set of poses* (idle, typing, head turned, chase, sleep, scruff…) to PNG and compare against saved images. KuroCat does 4 skins × 19 poses byte-for-byte in `tests/linux-render/render_poses.cpp`. Because DeskFur has a single renderer, this covers every platform at once.
 - **Manual test matrix:** Windows 10/11, Ubuntu (X11 + Wayland), KDE, macOS Intel + Apple Silicon; multiple monitors; high DPI; a fullscreen game; an elevated game; Win+L and sleep/resume; OBS capture.
 
 ---
@@ -340,11 +340,11 @@ Times are rough estimates for one person working part-time.
 
 ## 12. Using KuroCat as the reference
 
-KuroCat is MIT-licensed. DeskCorgi uses it as a **design and behaviour reference**: architecture, input tricks, skin-format rules and edge cases. The code is written fresh in Rust and the characters are original dogs. If any piece is ported closely, keep KuroCat's MIT copyright notice in `THIRD_PARTY_NOTICES` and credit it in the README either way.
+KuroCat is MIT-licensed. DeskFur uses it as a **design and behaviour reference**: architecture, input tricks, skin-format rules and edge cases. The code is written fresh in Rust and the characters are original dogs. If any piece is ported closely, keep KuroCat's MIT copyright notice in `THIRD_PARTY_NOTICES` and credit it in the README either way.
 
-Where to look in the KuroCat repo for each DeskCorgi module:
+Where to look in the KuroCat repo for each DeskFur module:
 
-| DeskCorgi module | Study in KuroCat |
+| DeskFur module | Study in KuroCat |
 |---|---|
 | `core/spring.rs`, `core/rig.rs`, `core/state.rs` | `windows/src/CatPhysics.hpp` (springs, rest positions, hunting / scruff / sleep logic) |
 | `core/keymap.rs` | `windows/src/KeyMap.hpp` (`PhysicalKey`, Raw Input mapping, which paw presses which key, keyboard layout) |
@@ -361,5 +361,5 @@ Where to look in the KuroCat repo for each DeskCorgi module:
 ## 13. Open questions
 
 - Corgi colour variants later (tri-colour, sable, merle)? Shiba variants (black & tan, sesame)?
-- Skin file extension: plain `.toml` or a custom `.deskcorgi`?
+- Skin file extension: plain `.toml` or a custom `.deskfur`?
 - License: MIT (same as KuroCat) or other?

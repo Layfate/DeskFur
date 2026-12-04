@@ -1,12 +1,12 @@
 //! Measures how long one frame takes to simulate and render.
-//! Run with `cargo run --release -p deskcorgi-core --example bench [scale]`.
+//! Run with `cargo run --release -p deskfur-core --example bench [scale]`.
 
 use std::time::Instant;
 
-use deskcorgi_core::geom::pt;
-use deskcorgi_core::keymap::key;
-use deskcorgi_core::skin::corgi;
-use deskcorgi_core::{FrameInput, InputEvent, MoodConfig, Pet, RenderOptions, Renderer};
+use deskfur_core::geom::pt;
+use deskfur_core::keymap::key;
+use deskfur_core::skin::corgi;
+use deskfur_core::{FrameInput, InputEvent, MoodConfig, Pet, RenderOptions, Renderer};
 
 fn main() {
     let scale: f32 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(1.275);

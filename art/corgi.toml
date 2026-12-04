@@ -1,7 +1,7 @@
-# DeskCorgi art: the hand-drawn shapes of the dog, as SVG path data.
+# DeskFur art: the hand-drawn shapes of the dog, as SVG path data.
 # Spaces, ids and the edit loop are documented in art/README.md.
-# Check:   cargo run -q -p deskcorgi-core --example art -- check
-# Preview: cargo run -q -p deskcorgi-core --example art -- sheet
+# Check:   cargo run -q -p deskfur-core --example art -- check
+# Preview: cargo run -q -p deskfur-core --example art -- sheet
 #
 # Style: a chibi plush corgi. A round "mochi" head that is widest at the chubby cheeks, big
 # low-set eyes, a short teardrop blaze, a small button nose, rounded ears and a fluffy bib.

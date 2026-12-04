@@ -1,10 +1,10 @@
-//! Renders an HD showcase video of DeskCorgi from the real animation code: six short scenes
+//! Renders an HD showcase video of DeskFur from the real animation code: six short scenes
 //! (typing, the mouse, petting and zoomies, being picked up, a nap, and every coat), each
 //! with a different coat, on the same soft studio backdrop as the README GIFs.
 //!
 //! It writes raw RGBA frames (1920 x 1200, 30 fps) to stdout, to pipe into ffmpeg:
 //!
-//!   cargo run --release -p deskcorgi-core --example demo_video |
+//!   cargo run --release -p deskfur-core --example demo_video |
 //!     ffmpeg -f rawvideo -pix_fmt rgba -s 1920x1200 -r 30 -i - -c:v libx264 -pix_fmt yuv420p demo.mp4
 //!
 //! With `--timeline` it only prints the scenes (`scene <name> <first frame> <frames> <caption>`),
@@ -12,14 +12,14 @@
 
 use std::io::{BufWriter, Write};
 
-use deskcorgi_core::geom::{pt, Pt};
-use deskcorgi_core::keymap::{key_from_set1, label_from_set1};
-use deskcorgi_core::skin::{self, Skin};
-use deskcorgi_core::tiny_skia::{
+use deskfur_core::geom::{pt, Pt};
+use deskfur_core::keymap::{key_from_set1, label_from_set1};
+use deskfur_core::skin::{self, Skin};
+use deskfur_core::tiny_skia::{
     Color, FillRule, GradientStop, LinearGradient, Paint, PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Rect, SpreadMode, Stroke,
     Transform,
 };
-use deskcorgi_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet, RenderOptions, Renderer};
+use deskfur_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet, RenderOptions, Renderer};
 
 const W: u32 = 1920;
 const H: u32 = 1200;
@@ -85,7 +85,7 @@ fn draw_cursor(pm: &mut Pixmap, tip: Pt, alpha: f32) {
     let mut white = Paint::default();
     white.set_color_rgba8(255, 255, 255, a);
     white.anti_alias = true;
-    let stroke = Stroke { width: 2.2 * K, line_join: deskcorgi_core::tiny_skia::LineJoin::Round, ..Stroke::default() };
+    let stroke = Stroke { width: 2.2 * K, line_join: deskfur_core::tiny_skia::LineJoin::Round, ..Stroke::default() };
     pm.stroke_path(&path, &white, &stroke, Transform::identity(), None);
     pm.fill_path(&path, &black, FillRule::Winding, Transform::identity(), None);
 }
@@ -251,6 +251,7 @@ fn pickup(_: &mut Pet, i: usize, carry: &mut Carry) -> Frame {
             cursor_screen: Some(pt(px.x / W as f32, px.y / H as f32)),
             dragging,
             drag_velocity: carry.velocity,
+            music: false,
         },
         pointer: Some(px),
         dog_at,

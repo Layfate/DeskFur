@@ -11,12 +11,13 @@ use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::time::Instant;
 
-use deskcorgi_core::config::{self, EyeColor, FrameRate, KeyboardTheme, Settings, NAP_MINUTES, SIZE_NAMES, SIZE_SCALES};
-use deskcorgi_core::geom::{pt, Pt};
-use deskcorgi_core::keymap::{KeyId, KEY_COUNT};
-use deskcorgi_core::render::{pixel_size, render_icon};
-use deskcorgi_core::skin::{self, Skin, SkinEntry, BUILTINS, BUILTIN_CORGI};
-use deskcorgi_core::{mood_config, FrameInput, InputEvent, Mood, MouseButton, Pet, RenderOptions, Renderer};
+use deskfur_core::config::{self, EyeColor, FrameRate, KeyboardTheme, Settings, NAP_MINUTES, SIZE_NAMES, SIZE_SCALES};
+use deskfur_core::geom::{pt, Pt};
+use deskfur_core::keymap::{KeyId, KEY_COUNT};
+use deskfur_core::render::{pixel_size, render_icon};
+use deskfur_core::skin::{self, Skin, SkinEntry, BUILTINS, BUILTIN_CORGI};
+use deskfur_core::species::{self, Species};
+use deskfur_core::{license, mood_config, FrameInput, InputEvent, Mood, MouseButton, Pet, RenderOptions, Renderer, WEBSITE};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -31,16 +32,17 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+use crate::media::{self, NowPlaying, Track};
 use crate::pacer::Pacer;
 use crate::rawinput::{self, Raw};
 use crate::surface::{icon_from_pixmap, Surface};
 use crate::sys::{self, copy_wide, wide};
 
-const HOST_CLASS: &str = "DeskCorgi.Host";
-const PET_CLASS: &str = "DeskCorgi.Pet";
-const MUTEX_NAME: &str = "Local\\DeskCorgi.SingleInstance.v1";
+const HOST_CLASS: &str = "DeskFur.Host";
+const PET_CLASS: &str = "DeskFur.Pet";
+const MUTEX_NAME: &str = "Local\\DeskFur.SingleInstance.v1";
 const WM_APP_TRAY: u32 = WM_APP + 1;
-/// Sent by a second copy of DeskCorgi: turn click-through off and show the menu.
+/// Sent by a second copy of DeskFur: turn click-through off and show the menu.
 const WM_APP_WAKE: u32 = WM_APP + 2;
 const WM_COPYGLOBALDATA: u32 = 0x0049;
 const TIMER_FRAME: usize = 1;
@@ -49,13 +51,22 @@ const TRAY_ID: u32 = 1;
 const GREEN: [u8; 3] = [0, 255, 0];
 
 // Menu command ids
-/// Built-in dogs use ID_SKIN_BUILTIN + their index in `skin::BUILTINS`.
-const ID_SKIN_BUILTIN: u32 = 100;
-const ID_SKIN_IMPORT: u32 = 110;
-const ID_SKIN_FOLDER: u32 = 111;
+/// Built-in coats use ID_SKIN_BUILTIN + their index in `skin::BUILTINS` (room for 100).
+const ID_SKIN_BUILTIN: u32 = 1000;
+const ID_SKIN_IMPORT: u32 = 116;
+const ID_SKIN_FOLDER: u32 = 117;
 const ID_SKIN_IMPORTED: u32 = 120;
 const ID_SKIN_DELETE: u32 = 170;
 const MAX_LISTED_SKINS: usize = 40;
+/// Pets use ID_PET + their index in `species::ALL`.
+const ID_PET: u32 = 220;
+const ID_MEDIA_PREV: u32 = 240;
+const ID_MEDIA_PLAY: u32 = 241;
+const ID_MEDIA_NEXT: u32 = 242;
+const ID_NOW_PLAYING: u32 = 243;
+const ID_SONG_TITLES: u32 = 244;
+const ID_PRO_ACTIVATE: u32 = 250;
+const ID_PRO_GET: u32 = 251;
 const ID_SIZE: u32 = 300;
 const ID_EYE: u32 = 320;
 const ID_KEYBOARD: u32 = 340;
@@ -97,8 +108,13 @@ enum Job {
     Menu(POINT),
     Import,
     Message { title: String, text: String, warning: bool },
+    /// "<pet / feature> is part of DeskFur Pro": offers to open the website.
+    Upsell(String),
     Quit,
 }
+
+/// How long the headphones stay on after the music pauses.
+const HEADPHONES_LINGER: f64 = 10.0;
 
 struct Drag {
     grab: POINT,
@@ -109,7 +125,7 @@ struct Drag {
     last_t: Instant,
 }
 
-/// Live reload of the dog's art while it is being drawn: set `DESKCORGI_ART` to the path of an
+/// Live reload of the dog's art while it is being drawn: set `DESKFUR_ART` to the path of an
 /// art file (`art/corgi.toml`) and every save shows up on the running dog within half a second.
 struct ArtWatch {
     path: PathBuf,
@@ -119,12 +135,12 @@ struct ArtWatch {
 
 impl ArtWatch {
     fn from_env() -> Option<ArtWatch> {
-        let path = PathBuf::from(std::env::var_os("DESKCORGI_ART")?);
+        let path = PathBuf::from(std::env::var_os("DESKFUR_ART")?);
         Some(ArtWatch { path, stamp: None, next_check: Instant::now() })
     }
 
     /// The newly saved art, if the file changed since the last look and parses.
-    fn poll(&mut self) -> Option<deskcorgi_core::Art> {
+    fn poll(&mut self) -> Option<deskfur_core::Art> {
         let now = Instant::now();
         if now < self.next_check {
             return None;
@@ -136,11 +152,11 @@ impl ArtWatch {
         }
         self.stamp = stamp;
         let text = std::fs::read_to_string(&self.path).ok()?;
-        match deskcorgi_core::art::parse_art(&text) {
+        match deskfur_core::art::parse_art(&text) {
             Ok(art) => Some(art),
             Err(e) => {
                 // Keep drawing the last good art.
-                eprintln!("DESKCORGI_ART {}: {e}", self.path.display());
+                eprintln!("DESKFUR_ART {}: {e}", self.path.display());
                 None
             }
         }
@@ -187,6 +203,12 @@ struct App {
     elevated: bool,
     jobs: Vec<Job>,
     art_watch: Option<ArtWatch>,
+    /// Now Playing thread, started once Pro and Now Playing are both on.
+    media: Option<NowPlaying>,
+    track: Option<Track>,
+    /// The last (title, artist) a bubble was shown for.
+    last_song: Option<(String, String)>,
+    last_playing_at: f64,
 }
 
 fn loword(v: usize) -> u32 {
@@ -265,11 +287,13 @@ impl App {
         self.update_click_through();
         self.check_stuck_keys(t);
 
+        let music = self.update_music(t);
         let input = FrameInput {
             cursor,
             cursor_screen,
             dragging: self.drag.as_ref().is_some_and(|d| d.moved),
             drag_velocity: self.drag_velocity,
+            music,
         };
         let cfg = mood_config(&self.settings);
         self.pet.update(dt, &input, &self.skin, &cfg);
@@ -301,7 +325,7 @@ impl App {
             self.fps = (self.fps_frames as f64 / (t - self.fps_since)) as f32;
             self.fps_frames = 0;
             self.fps_since = t;
-            if std::env::var_os("DESKCORGI_DEBUG_FPS").is_some() {
+            if std::env::var_os("DESKFUR_DEBUG_FPS").is_some() {
                 let n = (self.fps * (t - self.fps_since).max(1.0) as f32).max(1.0) as f64;
                 eprintln!(
                     "{:.1} fps (display {:.0} Hz, mood {:?}), render {:.2} ms, present total {:.2} ms, scale {:.2}",
@@ -511,7 +535,7 @@ impl App {
         }
     }
 
-    /// The tray shows the DeskCorgi logo (embedded in the exe as icon resource 1, at the
+    /// The tray shows the DeskFur logo (embedded in the exe as icon resource 1, at the
     /// size the taskbar wants for this DPI). If the exe has no icon resource (a build without
     /// the MSVC linker), it falls back to a drawing of the current dog's face.
     fn refresh_tray_icon(&mut self) {
@@ -536,7 +560,11 @@ impl App {
         nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         nid.uCallbackMessage = WM_APP_TRAY;
         nid.hIcon = self.tray_icon;
-        copy_wide(&mut nid.szTip, &format!("DeskCorgi · {}", self.skin.name));
+        let tip = match self.track.as_ref().filter(|tr| tr.playing && !tr.title.is_empty()) {
+            Some(tr) if self.settings.song_titles => format!("DeskFur · {} · ♪ {}", self.skin.name, tr.title),
+            _ => format!("DeskFur · {}", self.skin.name),
+        };
+        copy_wide(&mut nid.szTip, &tip);
         nid
     }
 
@@ -600,6 +628,12 @@ impl App {
             Some(dir) => skin::load(id, dir),
             None => skin::builtin(id),
         };
+        if let Some(s) = &loaded {
+            if s.species.pro() && !self.settings.pro() {
+                self.push_job(Job::Upsell(format!("The {}", s.species.name())));
+                return;
+            }
+        }
         match loaded {
             Some(s) => {
                 self.skin = s;
@@ -614,9 +648,76 @@ impl App {
         self.mark_dirty();
     }
 
+    // ---- Pro & Now Playing ------------------------------------------------------------------
+
+    /// Saves `key` if it is a genuine DeskFur Pro key. Returns whether it was.
+    fn activate(&mut self, text: &str) -> bool {
+        let Some((key, _)) = license::find_in(text) else { return false };
+        self.settings.license = Some(key);
+        let _ = self.settings.save();
+        self.push_job(Job::Message {
+            title: "DeskFur Pro".into(),
+            text: "DeskFur Pro is unlocked: every pet and Now Playing are yours. Thank you for supporting DeskFur!".into(),
+            warning: false,
+        });
+        true
+    }
+
+    fn activate_from_clipboard(&mut self) {
+        let text = sys::clipboard_text(self.host).unwrap_or_default();
+        if !self.activate(&text) {
+            self.push_job(Job::Message {
+                title: "Activate DeskFur Pro".into(),
+                text: "Copy your DeskFur Pro key first (it starts with DF1-), then choose Activate Pro again.\n\nYour key is on the page you saw after paying, and in the email from DeskFur.".into(),
+                warning: false,
+            });
+        }
+    }
+
+    /// Reads Now Playing and shows the song bubble on a new track. Returns whether the pet
+    /// should wear its headphones.
+    fn update_music(&mut self, t: f64) -> bool {
+        if !(self.settings.now_playing && self.settings.pro()) {
+            if self.track.take().is_some() {
+                self.update_tray();
+            }
+            return false;
+        }
+        let track = self.media.get_or_insert_with(NowPlaying::start).track();
+        let changed = track != self.track;
+        self.track = track;
+        let Some(tr) = &self.track else {
+            if changed {
+                self.update_tray();
+            }
+            return false;
+        };
+        if tr.playing {
+            self.last_playing_at = t;
+            let key = (tr.title.clone(), tr.artist.clone());
+            if !tr.title.is_empty() && self.last_song.as_ref() != Some(&key) {
+                if self.settings.song_titles {
+                    self.pet.show_song(&tr.title, &tr.artist);
+                }
+                self.last_song = Some(key);
+            }
+        }
+        let playing = tr.playing;
+        if changed {
+            self.update_tray();
+        }
+        playing || (self.last_playing_at > 0.0 && t - self.last_playing_at < HEADPHONES_LINGER)
+    }
+
+    fn media_command(&mut self, c: media::Command) {
+        if let Some(m) = &self.media {
+            m.send(c);
+        }
+    }
+
     fn import_skin(&mut self, path: &Path) {
         let Some(dir) = self.skins_dir.clone() else {
-            self.push_job(Job::Message { title: "DeskCorgi".into(), text: "Could not find the settings folder.".into(), warning: true });
+            self.push_job(Job::Message { title: "DeskFur".into(), text: "Could not find the settings folder.".into(), warning: true });
             return;
         };
         match skin::import_file(path, &dir) {
@@ -653,12 +754,30 @@ impl App {
             if menu.is_null() {
                 return menu;
             }
-            grayed(menu, ID_INFO, &format!("DeskCorgi {}", env!("CARGO_PKG_VERSION")), false);
+            let pro = s.pro();
+            let plan = if pro { "Pro" } else { "Free" };
+            grayed(menu, ID_INFO, &format!("DeskFur {} · {plan}", env!("CARGO_PKG_VERSION")), false);
             sep(menu);
 
             let dogs = CreatePopupMenu();
-            for (i, (id, make)) in BUILTINS.iter().enumerate() {
-                add(dogs, ID_SKIN_BUILTIN + i as u32, &make().name, s.skin == *id);
+            let current = self.skin.species;
+            for (i, sp) in species::ALL.iter().enumerate() {
+                if i == 3 {
+                    sep(dogs);
+                }
+                let label = if sp.pro() && !pro { format!("{}  · Pro", sp.name()) } else { sp.name().to_string() };
+                add(dogs, ID_PET + i as u32, &label, current == *sp);
+            }
+            // Other coats of the current pet (the corgi has five).
+            let coats: Vec<(usize, &str)> =
+                BUILTINS.iter().enumerate().filter(|(_, (_, f))| f().species == current).map(|(i, (id, _))| (i, *id)).collect();
+            if coats.len() > 1 {
+                let coat_menu = CreatePopupMenu();
+                for (i, id) in &coats {
+                    add(coat_menu, ID_SKIN_BUILTIN + *i as u32, &BUILTINS[*i].1().name, s.skin == *id);
+                }
+                sep(dogs);
+                sub(dogs, coat_menu, &format!("{} coat", current.name()));
             }
             if !self.imported.is_empty() {
                 sep(dogs);
@@ -676,7 +795,38 @@ impl App {
                 }
                 sub(dogs, del, "Delete imported skin");
             }
-            sub(menu, dogs, "Dog");
+            sub(menu, dogs, "Pet");
+
+            let music = CreatePopupMenu();
+            if pro {
+                let now = match self.track.as_ref().filter(|tr| !tr.title.is_empty()) {
+                    Some(tr) => {
+                        let by = if tr.artist.is_empty() { String::new() } else { format!(" — {}", tr.artist) };
+                        let from = if tr.app.is_empty() { String::new() } else { format!("  ({})", tr.app) };
+                        format!("{} {}{by}{from}", if tr.playing { "♪" } else { "⏸" }, tr.title)
+                    }
+                    None if s.now_playing => "Nothing playing".to_string(),
+                    None => "Now Playing is off".to_string(),
+                };
+                grayed(music, ID_INFO + 3, &now.chars().take(80).collect::<String>(), false);
+                sep(music);
+                let has = self.track.is_some();
+                let item = |m: HMENU, id: u32, text: &str| if has { add(m, id, text, false) } else { grayed(m, id, text, false) };
+                item(music, ID_MEDIA_PREV, "⏮  Previous");
+                item(music, ID_MEDIA_PLAY, if self.track.as_ref().is_some_and(|tr| tr.playing) { "⏸  Pause" } else { "▶  Play" });
+                item(music, ID_MEDIA_NEXT, "⏭  Next");
+                sep(music);
+                add(music, ID_NOW_PLAYING, "Headphones when music plays", s.now_playing);
+                add(music, ID_SONG_TITLES, "Show song titles", s.song_titles);
+                sep(music);
+                grayed(music, ID_INFO + 4, "Works with Spotify, Apple Music and any app in the Windows media flyout", false);
+            } else {
+                grayed(music, ID_INFO + 3, "Now Playing is part of DeskFur Pro:", false);
+                grayed(music, ID_INFO + 4, "headphones and music controls for any player", false);
+                sep(music);
+                add(music, ID_PRO_GET, "Get DeskFur Pro…", false);
+            }
+            sub(menu, music, "Music");
 
             let size = CreatePopupMenu();
             for (i, name) in SIZE_NAMES.iter().enumerate().take(SIZE_SCALES.len()) {
@@ -740,6 +890,11 @@ impl App {
                 grayed(menu, ID_INFO + 1, &format!("Keys this session: {}", self.pet.keys_total), false);
             }
             add(menu, ID_COUNT_KEYS, "Count keys (this session only)", s.count_keys);
+            if !pro {
+                sep(menu);
+                add(menu, ID_PRO_GET, "Get DeskFur Pro (₱199, one time)…", false);
+                add(menu, ID_PRO_ACTIVATE, "Activate Pro (paste key)", false);
+            }
             add(menu, ID_QUIT, "Quit", false);
             menu
         }
@@ -749,6 +904,23 @@ impl App {
         let in_range = |base: u32, n: usize| id >= base && id < base + n as u32;
         match id {
             _ if in_range(ID_SKIN_BUILTIN, BUILTINS.len()) => self.set_skin(BUILTINS[(id - ID_SKIN_BUILTIN) as usize].0),
+            _ if in_range(ID_PET, species::ALL.len()) => {
+                let sp: Species = species::ALL[(id - ID_PET) as usize];
+                self.set_skin(sp.id());
+            }
+            ID_MEDIA_PREV => self.media_command(media::Command::Previous),
+            ID_MEDIA_PLAY => self.media_command(media::Command::PlayPause),
+            ID_MEDIA_NEXT => self.media_command(media::Command::Next),
+            ID_NOW_PLAYING => self.toggle(|s| &mut s.now_playing),
+            ID_SONG_TITLES => {
+                self.toggle(|s| &mut s.song_titles);
+                if !self.settings.song_titles {
+                    self.pet.hide_song();
+                }
+                self.update_tray();
+            }
+            ID_PRO_GET => sys::open_url(&format!("{WEBSITE}/#pricing")),
+            ID_PRO_ACTIVATE => self.activate_from_clipboard(),
             ID_SKIN_IMPORT => self.push_job(Job::Import),
             ID_SKIN_FOLDER => {
                 if let Some(dir) = &self.skins_dir {
@@ -763,7 +935,7 @@ impl App {
                 let e = self.imported[(id - ID_SKIN_DELETE) as usize].clone();
                 if let Some(dir) = &self.skins_dir {
                     if let Err(err) = skin::delete_imported(&e.id, dir) {
-                        self.push_job(Job::Message { title: "DeskCorgi".into(), text: err, warning: true });
+                        self.push_job(Job::Message { title: "DeskFur".into(), text: err, warning: true });
                     }
                 }
                 if self.settings.skin == e.id {
@@ -821,7 +993,7 @@ impl App {
                 let want = !sys::autostart_enabled();
                 if !sys::set_autostart(want) {
                     self.push_job(Job::Message {
-                        title: "DeskCorgi".into(),
+                        title: "DeskFur".into(),
                         text: "Could not change the Windows startup setting.".into(),
                         warning: true,
                     });
@@ -1046,7 +1218,14 @@ impl App {
                 if n > 0 && n < buf.len() {
                     use std::os::windows::ffi::OsStringExt;
                     let path = PathBuf::from(std::ffi::OsString::from_wide(&buf[..n]));
-                    self.import_skin(&path);
+                    let key_file = std::fs::metadata(&path).is_ok_and(|m| m.len() < 64 * 1024)
+                        && std::fs::read_to_string(&path).is_ok_and(|text| license::find_in(&text).is_some());
+                    if key_file {
+                        let text = std::fs::read_to_string(&path).unwrap_or_default();
+                        self.activate(&text);
+                    } else {
+                        self.import_skin(&path);
+                    }
                 }
                 Some(0)
             }
@@ -1120,6 +1299,15 @@ fn run_jobs() {
             Job::Message { title, text, warning } => {
                 let owner = with_app(|a| a.host).unwrap_or(null_mut());
                 sys::message(owner, &title, &text, warning);
+            }
+            Job::Upsell(what) => {
+                let owner = with_app(|a| a.host).unwrap_or(null_mut());
+                let text = format!(
+                    "{what} is part of DeskFur Pro.\n\nPro is a one-time ₱199: all 11 pets, Now Playing headphones and every future pet.\n\nOpen the DeskFur website?"
+                );
+                if sys::ask(owner, "DeskFur Pro", &text) {
+                    sys::open_url(&format!("{WEBSITE}/#pricing"));
+                }
             }
             Job::Quit => {
                 with_app(|a| a.shutdown());
@@ -1223,15 +1411,15 @@ pub fn run() -> i32 {
 
     let hinst: HINSTANCE = unsafe { GetModuleHandleW(null()) };
     if !register_class(&host_class, hinst, false) || !register_class(&pet_class, hinst, true) {
-        sys::message(null_mut(), "DeskCorgi", "Could not start (window class registration failed).", true);
+        sys::message(null_mut(), "DeskFur", "Could not start (window class registration failed).", true);
         return 1;
     }
-    let title = wide("DeskCorgi");
+    let title = wide("DeskFur");
     let host = unsafe {
         CreateWindowExW(WS_EX_TOOLWINDOW, host_class.as_ptr(), title.as_ptr(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), hinst, null())
     };
     if host.is_null() {
-        sys::message(null_mut(), "DeskCorgi", "Could not create the main window.", true);
+        sys::message(null_mut(), "DeskFur", "Could not create the main window.", true);
         return 1;
     }
     unsafe {
@@ -1239,6 +1427,11 @@ pub fn run() -> i32 {
         ChangeWindowMessageFilterEx(host, WM_APP_WAKE, MSGFLT_ALLOW, null_mut());
     }
 
+    // DeskFur used to be DeskCorgi: carry its settings, skins and autostart entry over once.
+    if config::data_dir_override().is_none() {
+        config::migrate_legacy_dir();
+        sys::migrate_autostart();
+    }
     let settings = Settings::load();
     let skins_dir = config::skins_dir();
     let skin = skins_dir
@@ -1250,6 +1443,12 @@ pub fn run() -> i32 {
     if skin::builtin(&settings.skin).is_none() && skins_dir.as_deref().and_then(|d| skin::load(&settings.skin, d)).is_none() {
         settings.skin = BUILTIN_CORGI.into();
     }
+    let skin = if skin.species.pro() && !settings.pro() {
+        settings.skin = BUILTIN_CORGI.into();
+        skin::corgi()
+    } else {
+        skin
+    };
 
     let layered = !settings.stream_mode;
     let toolwindow = !settings.stream_mode;
@@ -1294,13 +1493,17 @@ pub fn run() -> i32 {
         elevated: sys::is_elevated(),
         jobs: Vec::new(),
         art_watch: ArtWatch::from_env(),
+        media: None,
+        track: None,
+        last_song: None,
+        last_playing_at: 0.0,
     };
 
     let pet_hwnd = unsafe {
         CreateWindowExW(app.ex_style(), pet_class.as_ptr(), title.as_ptr(), WS_POPUP, 0, 0, 1, 1, null_mut(), null_mut(), hinst, null())
     };
     if pet_hwnd.is_null() {
-        sys::message(null_mut(), "DeskCorgi", "Could not create the dog window.", true);
+        sys::message(null_mut(), "DeskFur", "Could not create the dog window.", true);
         return 1;
     }
     app.pet_hwnd = pet_hwnd;

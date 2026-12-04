@@ -216,6 +216,12 @@ pub struct Settings {
     pub check_updates: bool,
     /// Last window position in physical pixels.
     pub window_pos: Option<(i32, i32)>,
+    /// Now Playing (Pro): headphones while music plays in any app.
+    pub now_playing: bool,
+    /// Show the song and artist in a bubble when the track changes.
+    pub song_titles: bool,
+    /// The DeskFur Pro key, kept only if it verifies.
+    pub license: Option<String>,
 }
 
 impl Default for Settings {
@@ -241,6 +247,9 @@ impl Default for Settings {
             count_keys: true,
             check_updates: false,
             window_pos: None,
+            now_playing: true,
+            song_titles: true,
+            license: None,
         }
     }
 }
@@ -269,6 +278,9 @@ struct RawSettings {
     check_updates: Option<bool>,
     window_x: Option<i64>,
     window_y: Option<i64>,
+    now_playing: Option<bool>,
+    song_titles: Option<bool>,
+    license: Option<String>,
 }
 
 fn valid_skin_id(s: &str) -> bool {
@@ -320,11 +332,19 @@ impl Settings {
                 (Some(x), Some(y)) => Some((x, y)),
                 _ => None,
             },
+            now_playing: r.now_playing.unwrap_or(d.now_playing),
+            song_titles: r.song_titles.unwrap_or(d.song_titles),
+            license: r.license.filter(|k| crate::license::verify(k).is_some()),
         }
     }
 
+    /// DeskFur Pro is unlocked (a genuine key is saved).
+    pub fn pro(&self) -> bool {
+        self.license.as_deref().is_some_and(|k| crate::license::verify(k).is_some())
+    }
+
     pub fn to_toml(&self) -> String {
-        let mut s = String::from("# DeskCorgi settings. Delete this file to reset everything.\n");
+        let mut s = String::from("# DeskFur settings. Delete this file to reset everything.\n");
         s += &format!("skin = \"{}\"\n", if valid_skin_id(&self.skin) { self.skin.as_str() } else { BUILTIN_CORGI });
         s += &format!("size = {}\n", self.size.min(SIZE_SCALES.len() - 1));
         s += &format!("eye_color = \"{}\"\n", self.eye_color.name());
@@ -345,11 +365,18 @@ impl Settings {
             ("stream_mode", self.stream_mode),
             ("count_keys", self.count_keys),
             ("check_updates", self.check_updates),
+            ("now_playing", self.now_playing),
+            ("song_titles", self.song_titles),
         ] {
             s += &format!("{k} = {v}\n");
         }
         if let Some((x, y)) = self.window_pos {
             s += &format!("window_x = {x}\nwindow_y = {y}\n");
+        }
+        if let Some(k) = &self.license {
+            if k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+                s += &format!("license = \"{k}\"\n");
+            }
         }
         s
     }
@@ -375,8 +402,28 @@ fn env_dir(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-/// `%APPDATA%\DeskCorgi`, `~/Library/Application Support/DeskCorgi` or `~/.config/deskcorgi`.
+/// `%APPDATA%\DeskFur`, `~/Library/Application Support/DeskFur` or `~/.config/deskfur`.
 pub fn config_dir() -> Option<PathBuf> {
+    if let Some(d) = data_dir_override() {
+        return Some(d);
+    }
+    if cfg!(windows) {
+        env_dir("APPDATA").map(|d| d.join("DeskFur"))
+    } else if cfg!(target_os = "macos") {
+        env_dir("HOME").map(|d| d.join("Library/Application Support/DeskFur"))
+    } else {
+        env_dir("XDG_CONFIG_HOME").or_else(|| env_dir("HOME").map(|h| h.join(".config"))).map(|d| d.join("deskfur"))
+    }
+}
+
+/// `DESKFUR_DATA_DIR`: keep settings and skins in another folder (tests, portable use). The
+/// one-time DeskCorgi migration is skipped while it is set.
+pub fn data_dir_override() -> Option<PathBuf> {
+    env_dir("DESKFUR_DATA_DIR")
+}
+
+/// The folder DeskFur used while it was called DeskCorgi.
+fn legacy_config_dir() -> Option<PathBuf> {
     if cfg!(windows) {
         env_dir("APPDATA").map(|d| d.join("DeskCorgi"))
     } else if cfg!(target_os = "macos") {
@@ -386,14 +433,32 @@ pub fn config_dir() -> Option<PathBuf> {
     }
 }
 
+/// Moves the old DeskCorgi settings folder (settings and imported skins) to the DeskFur one,
+/// once. Does nothing when DeskFur already has a folder. Returns true when something moved.
+pub fn migrate_legacy_dir() -> bool {
+    if data_dir_override().is_some() {
+        return false;
+    }
+    let (Some(old), Some(new)) = (legacy_config_dir(), config_dir()) else { return false };
+    if new.exists() || !old.is_dir() {
+        return false;
+    }
+    if let Some(parent) = new.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::rename(&old, &new).is_ok()
+}
+
 /// Where imported skins are kept.
 pub fn skins_dir() -> Option<PathBuf> {
     if cfg!(windows) || cfg!(target_os = "macos") {
         config_dir().map(|d| d.join("skins"))
+    } else if let Some(d) = data_dir_override() {
+        Some(d.join("skins"))
     } else {
         env_dir("XDG_DATA_HOME")
             .or_else(|| env_dir("HOME").map(|h| h.join(".local/share")))
-            .map(|d| d.join("deskcorgi/skins"))
+            .map(|d| d.join("deskfur/skins"))
     }
 }
 

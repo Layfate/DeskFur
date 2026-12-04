@@ -1,0 +1,53 @@
+# DeskFur art: a red fox. Laid over art/corgi.toml: only the parts below differ from the corgi.
+# Spaces and part ids: art/README.md. Check: cargo run -q -p deskfur-core --example art -- check --species fox
+format_version = 1
+
+[style]
+ear_inner_fade = 0.2
+
+[[part]]
+id = "head"
+symmetric = true
+note = "Fox head with cheek fluff pointing out and down."
+d = """
+M 0 -46
+C 28 -46 48 -38 54 -18
+C 58 -2 62 16 70 30
+C 56 42 28 50 0 50
+C -28 50 -56 42 -70 30
+C -62 16 -58 -2 -54 -18
+C -48 -38 -28 -46 0 -46 Z
+"""
+
+[[part]]
+id = "face.blaze"
+symmetric = true
+note = "White fox mask: muzzle and cheeks below the eyes."
+d = """
+M 0 8
+C 6 8 10 14 16 20
+C 24 26 40 24 54 18
+C 64 14 76 28 70 38
+C 56 58 26 68 0 68
+C -26 68 -56 58 -70 38
+C -76 28 -64 14 -54 18
+C -40 24 -24 26 -16 20
+C -10 14 -6 8 0 8 Z
+"""
+
+[[part]]
+id = "ear.outer"
+symmetric = true
+note = "Tall pointed fox ear."
+d = "M -50 0 C -46 -36 -22 -76 -5 -97 C -2 -100 2 -100 5 -97 C 22 -76 46 -36 50 0 C 20 7 -20 7 -50 0 Z"
+
+[[part]]
+id = "ear.inner"
+symmetric = true
+d = "M -30 -5 C -27 -30 -14 -55 -4 -72 C -2 -75 2 -75 4 -72 C 14 -55 27 -30 30 -5 C 10 -1 -10 -1 -30 -5 Z"
+
+[[part]]
+id = "ear.tip"
+symmetric = true
+note = "Black ear tip (markings colour), clipped by the ear."
+d = "M -70 -60 C -24 -52 24 -52 70 -60 L 70 -130 L -70 -130 Z"

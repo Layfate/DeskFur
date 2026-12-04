@@ -22,6 +22,7 @@ use crate::pet::{ParticleKind, Pose};
 use crate::rig::{HeadXf, Rig, TORSO_H};
 use crate::scene::*;
 use crate::skin::{Chest, FacePattern, MarkKind, Region, Skin, Space, TailStyle};
+use crate::species::{Accessory, Ears, Mouth, Muzzle, Whiskers};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RenderOptions {
@@ -52,7 +53,8 @@ pub struct Renderer {
     scale: f32,
     keyboard: Option<Layer>,
     ground: Option<Layer>,
-    art: Art,
+    /// Art that replaces the species' own (the art tool and live art editing).
+    art: Option<Art>,
 }
 
 /// A static part of the scene pre-rendered once per theme and size, then blitted each frame.
@@ -106,7 +108,7 @@ impl Renderer {
             scale,
             keyboard: None,
             ground: None,
-            art: art::builtin().clone(),
+            art: None,
         }
     }
 
@@ -114,13 +116,19 @@ impl Renderer {
         &self.pixmap
     }
 
-    /// Swaps in another drawing of the dog (see [`crate::art`]).
+    /// Draws every pet with `art` instead of its species' own drawing (see [`crate::art`]).
     pub fn set_art(&mut self, art: Art) {
-        self.art = art;
+        self.art = Some(art);
     }
 
+    /// Goes back to each species' own art.
+    pub fn clear_art(&mut self) {
+        self.art = None;
+    }
+
+    /// The override set with [`Renderer::set_art`], or the corgi's art.
     pub fn art(&self) -> &Art {
-        &self.art
+        self.art.as_ref().unwrap_or_else(|| art::builtin())
     }
 
     pub fn render(&mut self, pose: &Pose, skin: &Skin, opts: &RenderOptions) -> &Pixmap {
@@ -151,7 +159,11 @@ impl Renderer {
             _ => None,
         };
         let [m0, m1, m2] = &mut self.masks;
-        let mut p = Painter { pm: &mut self.pixmap, ts: Transform::from_scale(s, s), head: m0, body: m1, tmp: m2, art: &self.art };
+        let art: &Art = match &self.art {
+            Some(a) => a,
+            None => skin.species.art(),
+        };
+        let mut p = Painter { pm: &mut self.pixmap, ts: Transform::from_scale(s, s), head: m0, body: m1, tmp: m2, art };
         draw_scene(&mut p, pose, skin, opts, self.ground.as_ref(), self.keyboard.as_ref(), desk, scratch);
         &self.pixmap
     }
@@ -169,18 +181,56 @@ fn new_masks(w: u32, h: u32) -> [Mask; 3] {
 /// A square icon of the dog's face (tray icon, window icon).
 pub fn render_icon(skin: &Skin, size: u32, eye_color: EyeColor) -> Pixmap {
     let size = size.clamp(8, 512);
-    let mut pm = new_pixmap(size, size);
-    let [mut m0, mut m1, mut m2] = new_masks(size, size);
+    let sz = size as f32;
     let pose = Pose { blush: 0.5, ..Pose::neutral() };
     let rig = Rig::new(&skin.shape, &pose);
+    let (k, cy) = (sz / 168.0, 0.56);
+    // Measure the face (ears, gills, accessory) on a roomy canvas first, then zoom out only as far
+    // as needed for every tip to stay inside the icon: long ears and gills used to be cut off.
+    let roomy = draw_icon(skin, &pose, &rig, eye_color, size * 2, k, sz, sz * (0.5 + cy));
+    let fit = match alpha_bounds(&roomy) {
+        Some((x0, y0, x1, y1)) => {
+            let (cx, cyy) = (sz, sz * (0.5 + cy));
+            let m = (sz * 0.018).max(1.0);
+            let half_w = (cx - x0 as f32).max(x1 as f32 + 1.0 - cx);
+            let up = cyy - y0 as f32;
+            let down = y1 as f32 + 1.0 - cyy;
+            let f = [(sz / 2.0 - m) / half_w, (sz * cy - m) / up, (sz * (1.0 - cy) - m) / down];
+            f.into_iter().fold(1.0f32, f32::min).max(0.5)
+        }
+        None => 1.0,
+    };
+    draw_icon(skin, &pose, &rig, eye_color, size, k * fit, sz / 2.0, sz * cy)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_icon(skin: &Skin, pose: &Pose, rig: &Rig, eye_color: EyeColor, px: u32, k: f32, x: f32, y: f32) -> Pixmap {
+    let mut pm = new_pixmap(px, px);
+    let [mut m0, mut m1, mut m2] = new_masks(px, px);
     let c = rig.head.center;
-    let k = size as f32 / 168.0;
-    let ts = Transform::from_row(k, 0.0, 0.0, k, size as f32 / 2.0 - c.x * k, size as f32 * 0.56 - (c.y) * k);
-    let mut p = Painter { pm: &mut pm, ts, head: &mut m0, body: &mut m1, tmp: &mut m2, art: art::builtin() };
+    let ts = Transform::from_row(k, 0.0, 0.0, k, x - c.x * k, y - c.y * k);
+    let mut p = Painter { pm: &mut pm, ts, head: &mut m0, body: &mut m1, tmp: &mut m2, art: skin.species.art() };
     let opts = RenderOptions { eye_color, ..Default::default() };
-    draw_ears(&mut p, &pose, skin, &rig);
-    draw_head(&mut p, &pose, skin, &rig, &opts);
+    draw_ears(&mut p, pose, skin, rig);
+    draw_head(&mut p, pose, skin, rig, &opts);
+    draw_accessory(&mut p, pose, skin, rig);
     pm
+}
+
+/// The smallest pixel box holding every visible pixel: (x0, y0, x1, y1), inclusive.
+fn alpha_bounds(pm: &Pixmap) -> Option<(u32, u32, u32, u32)> {
+    let w = pm.width();
+    let mut b: Option<(u32, u32, u32, u32)> = None;
+    for (i, px) in pm.pixels().iter().enumerate() {
+        if px.alpha() > 8 {
+            let (x, y) = (i as u32 % w, i as u32 / w);
+            b = Some(match b {
+                None => (x, y, x, y),
+                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+            });
+        }
+    }
+    b
 }
 
 // -------------------------------------------------------------------------------------------
@@ -484,6 +534,8 @@ fn draw_scene<'a>(
     draw_body(p, skin, &rig, &legs);
     draw_ears(p, pose, skin, &rig);
     draw_head(p, pose, skin, &rig, o);
+    draw_headphones(p, pose, skin, &rig);
+    draw_accessory(p, pose, skin, &rig);
     match (desk, scratch) {
         (Desk::InPlace, _) => {
             draw_mouse(p, pose, &kb);
@@ -523,6 +575,63 @@ fn draw_scene<'a>(
         draw_key_popups(p, pose, &kb);
     }
     draw_particles(p, pose);
+    draw_song_bubble(p, pose, skin);
+}
+
+/// The Now Playing bubble: a rounded speech bubble at the top left, pointing at the pet's
+/// head, with a note and the title (and artist) in the stroke font.
+fn draw_song_bubble(p: &mut Painter, pose: &Pose, skin: &Skin) {
+    let Some(song) = &pose.song else { return };
+    let t = song.age;
+    let alpha = smoothstep(0.0, 0.18, t) * (1.0 - smoothstep(song.life - 0.5, song.life, t));
+    if alpha <= 0.01 {
+        return;
+    }
+    let pop = 0.6 + 0.4 * ease_out_back(t / 0.3);
+    let (title, tw) = glyphs::layout(&song.title);
+    let (artist, aw) = glyphs::layout(&song.artist);
+    let (gs, ags) = (1.55, 1.1);
+    let two = !song.artist.is_empty();
+    let text_w = (tw * gs).max(if two { aw * ags } else { 0.0 });
+    let note_w = 13.0;
+    let w = (text_w + note_w + 18.0).min(CANVAS_W - 16.0);
+    let h = if two { 38.0 } else { 26.0 };
+    let anchor = pt(8.0, 10.0);
+    let c = anchor + pt(w / 2.0, h / 2.0);
+    let f = |q: Pt| c + (q - c) * pop;
+    let rect = [f(anchor), f(anchor + pt(w, 0.0)), f(anchor + pt(w, h)), f(anchor + pt(0.0, h))];
+    let ink = skin.palette.outline;
+    let accent = skin.species.traits().accent;
+    // A little tail pointing right, towards the head.
+    let tail = [f(anchor + pt(w - 2.0, h * 0.45)), f(anchor + pt(w + 12.0, h * 0.75)), f(anchor + pt(w - 2.0, h * 0.8))];
+    p.fill(&rounded_poly(&rect.map(|q| q + pt(1.5, 2.5)), 9.0), ink.fade(0.14 * alpha));
+    p.stroke(&poly(&tail), ink.fade(alpha), 2.6);
+    p.stroke(&rounded_poly(&rect, 9.0), ink.fade(alpha), 2.6);
+    p.fill(&poly(&tail), WHITE.fade(alpha));
+    p.fill(&rounded_poly(&rect, 9.0), WHITE.fade(alpha));
+    // note badge
+    let nc = f(anchor + pt(12.0, h / 2.0));
+    p.fill(&circle(nc, 8.0 * pop), accent.fade(alpha));
+    let m = |x: f32, y: f32| nc + pt(x, y) * pop;
+    p.fill(&poly(&ellipse_pts(m(-1.6, 2.4), 2.4 * pop, 1.8 * pop, 14)), WHITE.fade(alpha));
+    p.stroke(&polyline(&[m(0.6, 2.2), m(0.6, -4.2), m(3.6, -2.6)]), WHITE.fade(alpha), 1.6);
+    let x0 = anchor.x + note_w + 9.0;
+    let draw = |p: &mut Painter, strokes: &Vec<Vec<Pt>>, y: f32, s: f32, color: Rgba| {
+        for st in strokes {
+            let pts: Vec<Pt> = st.iter().map(|q| f(pt(x0 + q.x * s, y + q.y * s))).collect();
+            if pts.len() == 1 || (pts.len() == 2 && (pts[0] - pts[1]).len() < 0.2) {
+                p.fill(&circle(pts[0], 0.8 * s * pop), color);
+            } else {
+                p.stroke(&polyline(&pts), color, 1.25 * s * pop);
+            }
+        }
+    };
+    if two {
+        draw(p, &title, anchor.y + 6.0, gs, ink.fade(alpha));
+        draw(p, &artist, anchor.y + 23.5, ags, ink.fade(0.6 * alpha));
+    } else {
+        draw(p, &title, anchor.y + 8.0, gs, ink.fade(alpha));
+    }
 }
 
 fn draw_shadow(p: &mut Painter) {
@@ -705,7 +814,20 @@ fn tail_geom(pose: &Pose, skin: &Skin, rig: &Rig) -> Option<TailGeom> {
                 .collect();
             (pts, half)
         }
-        TailStyle::Stub => return None,
+        TailStyle::Thin => {
+            // A long slim tail that sweeps out and curls up at the end.
+            let base = rig.torso_pt(pt(52.0, -24.0));
+            let c1 = base + pt(44.0, 12.0) * l;
+            let c2 = base + pt(80.0, -24.0) * l;
+            let end = base + pt(58.0, -84.0) * l;
+            let pts = (0..=n)
+                .map(|i| cubic(base, c1, c2, end, i as f32 / n as f32))
+                .map(|q| base + (q - base).rotate(wag * 0.6))
+                .collect();
+            let half = (0..=n).map(|i| lerp(6.2, 4.6, i as f32 / n as f32)).collect();
+            (pts, half)
+        }
+        TailStyle::Stub | TailStyle::None => return None,
     };
     let normal = (0..center.len())
         .map(|i| {
@@ -719,6 +841,9 @@ fn tail_geom(pose: &Pose, skin: &Skin, rig: &Rig) -> Option<TailGeom> {
 
 fn draw_tail(p: &mut Painter, pose: &Pose, skin: &Skin, rig: &Rig) {
     let pal = &skin.palette;
+    if skin.shape.tail_style == TailStyle::None {
+        return;
+    }
     if skin.shape.tail_style == TailStyle::Stub {
         // A round fluffy puff peeking out behind the hip; it wiggles with the rear end.
         let r = 13.0 * skin.shape.tail_length.powf(0.5) * 1.2;
@@ -766,14 +891,23 @@ fn draw_tail(p: &mut Painter, pose: &Pose, skin: &Skin, rig: &Rig) {
 /// the head turns towards).
 fn ear_frame(pose: &Pose, skin: &Skin, head: &HeadXf, side: usize) -> (Affine, f32) {
     let sh = &skin.shape;
+    let tr = skin.species.traits();
     let s = side_sign(side);
     let e = sh.ear_size;
     let base_w = 40.0 * (0.5 + 0.5 * e);
-    let inner = pt(s * 12.0, -43.0);
-    let outer = pt(s * (12.0 + base_w), -43.0 + base_w * 0.45);
+    let (inner, outer) = if tr.ears == Ears::Gills {
+        // Gills grow from the sides of the head: an upright base, fanning outward.
+        (pt(s * 46.0, -38.0), pt(s * 54.0, 2.0))
+    } else {
+        let d = tr.ear_shift;
+        (pt(s * (12.0 + d.x), -43.0 + d.y), pt(s * (12.0 + d.x + base_w), -43.0 + d.y + base_w * 0.45))
+    };
     let mid = inner.lerp(outer, 0.5);
-    let height = 50.0 * e * (1.0 + pose.ear_perk * 0.06 - pose.ear_fold * 0.3);
-    let spread = sh.ear_spread + pose.ear_fold * 0.75 - pose.ear_perk * 0.1 + pose.ear_twitch[side];
+    // Long ears (bunny) don't stand taller when perked or lifted: they swing back and out, which
+    // keeps the tips on the canvas while the pet is held up by the scruff.
+    let (perk_up, swing) = if tr.ear_len > 1.3 { (0.0, pose.ear_perk) } else { (pose.ear_perk, 0.0) };
+    let height = 50.0 * e * tr.ear_len * (1.0 + perk_up * 0.06 - pose.ear_fold * 0.3 - swing * 0.3);
+    let spread = sh.ear_spread + tr.ear_tilt + pose.ear_fold * 0.75 - perk_up * 0.1 + swing * 0.55 + pose.ear_twitch[side];
     let tip = mid + pt(0.0, -height).rotate(s * spread);
     // The base sits on the head's dome, so the ears turn with the face; the tip stands above it.
     let mut ci = head.map_dome(inner, 0.0);
@@ -803,6 +937,10 @@ fn draw_ears(p: &mut Painter, pose: &Pose, skin: &Skin, rig: &Rig) {
     let pal = &skin.palette;
     let art = p.art;
     let pointy = skin.shape.ear_pointiness;
+    let tr = skin.species.traits();
+    if tr.ears == Ears::None {
+        return;
+    }
     for side in 0..2 {
         let (f, turn) = ear_frame(pose, skin, &rig.head, side);
         let outer = ear_shape(art, "ear.outer", turn, pointy).map_ctrl(|q| f.map(q)).to_path();
@@ -817,11 +955,16 @@ fn draw_ears(p: &mut Painter, pose: &Pose, skin: &Skin, rig: &Rig) {
         } else {
             p.fill_clipped(&inner, pal.ear_inner, Clip::Tmp);
         }
-        // a little fur line inside the ear
-        let fur = map_pts(&art.at("ear.fur", turn).outline(), |q| f.map(q));
-        p.stroke_clipped(&polyline(&fur), pal.ear_outer.fade(0.35), 1.4, LineCap::Round, Clip::Tmp);
-        let tuft = art.at("ear.tuft", turn).map_ctrl(|q| f.map(q)).to_path();
-        p.fill_clipped(&tuft, pal.belly.fade(0.92), Clip::Tmp);
+        if tr.ear_fur {
+            // a little fur line inside the ear
+            let fur = map_pts(&art.at("ear.fur", turn).outline(), |q| f.map(q));
+            p.stroke_clipped(&polyline(&fur), pal.ear_outer.fade(0.35), 1.4, LineCap::Round, Clip::Tmp);
+            let tuft = art.at("ear.tuft", turn).map_ctrl(|q| f.map(q)).to_path();
+            p.fill_clipped(&tuft, pal.belly.fade(0.92), Clip::Tmp);
+        }
+        if let Some(tip) = art.get("ear.tip", turn) {
+            p.fill_clipped(&tip.map_ctrl(|q| f.map(q)).to_path(), pal.markings, Clip::Tmp);
+        }
         let space = if side == VIEWER_LEFT { Space::EarL } else { Space::EarR };
         draw_custom_ear(p, skin, space, f);
         p.stroke(&outer, pal.outline, art.style.ear_ink);
@@ -830,11 +973,8 @@ fn draw_ears(p: &mut Painter, pose: &Pose, skin: &Skin, rig: &Rig) {
 
 // ---- head -------------------------------------------------------------------------------------
 
-/// Eye centres (viewer-right one; the other is mirrored) in head space. Big eyes set a little
-/// below the middle of the head, with the nose tucked between them, read as cute.
-const EYE: Pt = pt(24.0, 8.0);
-/// Nose position in head space (the mouth hangs from it).
-const NOSE: Pt = pt(0.0, 19.0);
+// Eye and nose positions come from the species (`Traits::eye`, `Traits::nose`). For the corgi:
+// big eyes set a little below the middle of the head, with the nose tucked between them.
 
 /// The head outline in head space at turn `t`, with the skin's cheek fluff.
 fn head_space_outline(art: &Art, skin: &Skin, t: f32) -> Vec<Pt> {
@@ -935,10 +1075,24 @@ fn draw_head(p: &mut Painter, pose: &Pose, skin: &Skin, rig: &Rig, o: &RenderOpt
     }
 
     // Muzzle
-    let mk = 0.9 + 0.1 * sh.muzzle_length;
-    let muzzle_pts = map_pts(&art.at("muzzle", t).map_ctrl(|q| pt(q.x * mk, q.y)).outline(), |q| h.map_dome(q, 5.0));
-    let muzzle_color = if sh.face == FacePattern::None { pal.body.lighten(0.25) } else { pal.belly };
-    p.fill_clipped(&poly(&muzzle_pts), muzzle_color, Clip::Head);
+    let tr = skin.species.traits();
+    if tr.muzzle != Muzzle::None {
+        let mk = 0.9 + 0.1 * sh.muzzle_length;
+        let muzzle_pts = map_pts(&art.at("muzzle", t).map_ctrl(|q| pt(q.x * mk, q.y)).outline(), |q| h.map_dome(q, 5.0));
+        let muzzle_color = match tr.muzzle {
+            Muzzle::Dark => pal.body.mix(pal.markings, 0.5),
+            _ if sh.face == FacePattern::None => pal.body.lighten(0.25),
+            _ => pal.belly,
+        };
+        p.fill_clipped(&poly(&muzzle_pts), muzzle_color, Clip::Head);
+        if tr.muzzle == Muzzle::Dark {
+            p.stroke_clipped(&poly(&muzzle_pts), pal.outline.fade(0.35), 1.3 * h.scale, LineCap::Round, Clip::Head);
+        }
+    }
+    // Species markings painted on the face (a panda's eye patches).
+    if let Some(marks) = art.get("face.marks", t) {
+        p.fill_clipped(&marks.map_ctrl(dome).to_path(), pal.markings, Clip::Head);
+    }
 
     draw_custom(p, skin, Space::Skull, rig, None);
     draw_custom(p, skin, Space::Head, rig, None);
@@ -974,11 +1128,27 @@ fn draw_head(p: &mut Painter, pose: &Pose, skin: &Skin, rig: &Rig, o: &RenderOpt
     }
 
     draw_eyes(p, pose, skin, h, o);
-    // whisker dots (under the mouth, so an open mouth covers the ones at its corners)
-    for s in [-1.0f32, 1.0] {
-        for q in [pt(s * 9.0, 30.0), pt(s * 12.5, 26.5), pt(s * 12.5, 33.0)] {
-            p.fill(&circle(h.map_dome(q, 5.0), 0.95 * h.scale), pal.markings.fade(0.5));
+    // Whiskers (under the mouth, so an open mouth covers the dots at its corners).
+    match tr.whiskers {
+        Whiskers::Dots => {
+            for s in [-1.0f32, 1.0] {
+                for q in [pt(s * 9.0, 30.0), pt(s * 12.5, 26.5), pt(s * 12.5, 33.0)] {
+                    p.fill(&circle(h.map_dome(q, 5.0), 0.95 * h.scale), pal.markings.fade(0.5));
+                }
+            }
         }
+        Whiskers::Lines => {
+            let y0 = tr.nose.y + 8.0;
+            for s in [-1.0f32, 1.0] {
+                for (dy, rise) in [(-3.5f32, -3.0f32), (0.5, 0.0), (4.5, 3.5)] {
+                    let a = h.map_dome(pt(s * 15.0, y0 + dy), 4.0);
+                    let b = h.map_dome(pt(s * 31.0, y0 + dy * 1.6 + rise), 2.0);
+                    let c = h.map_flat(pt(s * 46.0, y0 + dy * 2.2 + rise * 1.6), 2.0);
+                    p.stroke(&quad_path(a, b, c), pal.outline.fade(0.42), 1.15 * h.scale);
+                }
+            }
+        }
+        Whiskers::None => {}
     }
     draw_nose_mouth(p, pose, skin, h);
 
@@ -991,10 +1161,14 @@ fn draw_eyes(p: &mut Painter, pose: &Pose, skin: &Skin, h: &HeadXf, o: &RenderOp
     let pal = &skin.palette;
     let iris = pal.iris.unwrap_or_else(|| o.eye_color.iris());
     let dark = rgb(0x24, 0x16, 0x0F);
+    // On dark fur (black cat, tricolor) the shut-eye lines get a soft light edge, or they vanish.
+    let b = pal.body;
+    let halo = ((0.3 * b.r as f32 + 0.59 * b.g as f32 + 0.11 * b.b as f32) < 0.35 * 255.0).then(|| rgb(0xF2, 0xE6, 0xE2).fade(0.55));
     let rx = 10.2 * sh.eye_size;
     let ry = 11.0 * sh.eye_size * (1.0 - sh.eye_lid * 0.25);
     for s in [-1.0f32, 1.0] {
-        let f = h.feature_frame(pt(s * EYE.x, EYE.y), 2.0, -s * sh.eye_slant);
+        let eye_at = skin.species.traits().eye;
+        let f = h.feature_frame(pt(s * eye_at.x, eye_at.y), 2.0, -s * sh.eye_slant);
         if pose.eye_happy > 0.5 {
             // ∩ happy eyes
             let pts: Vec<Pt> = (0..=14)
@@ -1003,6 +1177,9 @@ fn draw_eyes(p: &mut Painter, pose: &Pose, skin: &Skin, h: &HeadXf, o: &RenderOp
                     f.map(pt(lerp(-rx, rx, u), 2.5 - 7.0 * (PI * u).sin()))
                 })
                 .collect();
+            if let Some(c) = halo {
+                p.stroke(&polyline(&pts), c, 5.6 * h.scale);
+            }
             p.stroke(&polyline(&pts), dark, 3.0 * h.scale);
             continue;
         }
@@ -1014,6 +1191,9 @@ fn draw_eyes(p: &mut Painter, pose: &Pose, skin: &Skin, h: &HeadXf, o: &RenderOp
                     f.map(pt(lerp(-rx, rx, u), 1.0 + 3.6 * (PI * u).sin()))
                 })
                 .collect();
+            if let Some(c) = halo {
+                p.stroke(&polyline(&pts), c, 5.0 * h.scale);
+            }
             p.stroke(&polyline(&pts), dark, 2.6 * h.scale);
             continue;
         }
@@ -1140,10 +1320,23 @@ fn draw_focus_mark(p: &mut Painter, pose: &Pose, h: &HeadXf) {
 
 fn draw_nose_mouth(p: &mut Painter, pose: &Pose, skin: &Skin, h: &HeadXf) {
     let pal = &skin.palette;
-    let f = h.feature_frame(NOSE, 7.0 + skin.shape.muzzle_length * 6.0, 0.0);
+    let tr = skin.species.traits();
+    let depth = 7.0 + skin.shape.muzzle_length * 6.0;
+    let nose_frame = h.feature_frame(tr.nose, depth, 0.0);
+    // The mouth hangs from the nose, lower under a big nose.
+    let f = if tr.mouth_drop != 0.0 { h.feature_frame(tr.nose + pt(0.0, tr.mouth_drop), depth, 0.0) } else { nose_frame };
     let o = pose.mouth_open;
     let mouth_line = pal.mouth;
-    if pose.yawn > 0.08 {
+    let lolls = tr.mouth == Mouth::Dog;
+    if tr.mouth == Mouth::Beak {
+        // No lips: an open beak shows a small dark gap under it.
+        let k = clamp01(o.max(pose.yawn));
+        if k > 0.1 {
+            let mouth = affine_path(poly(&ellipse_pts(pt(0.0, 7.0 + 3.0 * k), 4.0 + 3.0 * k, 1.5 + 5.0 * k, 24)), f);
+            p.fill(&mouth, pal.mouth.mix(rgb(0x9A, 0x30, 0x3A), 0.55));
+            p.stroke(&mouth, pal.mouth, 1.4 * h.scale);
+        }
+    } else if pose.yawn > 0.08 {
         // A big round yawn, the tongue resting at the bottom.
         let y = clamp01(pose.yawn);
         let (rx, ry) = (4.5 + 4.0 * y, 2.0 + 10.0 * y);
@@ -1166,7 +1359,7 @@ fn draw_nose_mouth(p: &mut Painter, pose: &Pose, skin: &Skin, h: &HeadXf) {
         let mouth = affine_path(pb.finish(), f);
         p.fill(&mouth, pal.mouth.mix(rgb(0x9A, 0x30, 0x3A), 0.55));
         p.stroke(&mouth, mouth_line, 1.7 * h.scale);
-        if pose.tongue > 0.1 {
+        if pose.tongue > 0.1 && lolls {
             // A soft rounded tongue resting on the lower lip and lolling out over it: drawn
             // after the mouth outline so the lip line does not cut across it.
             let t = pose.tongue;
@@ -1206,18 +1399,140 @@ fn draw_nose_mouth(p: &mut Painter, pose: &Pose, skin: &Skin, h: &HeadXf) {
             p.stroke(&tongue, pal.tongue.darken(0.35), 1.0 * h.scale);
         }
         let mut pb = PathBuilder::new();
-        // A small "ω" smile.
-        pb.move_to(-7.5, 8.0);
-        pb.quad_to(-3.8, 12.5, 0.0, 8.8);
-        pb.quad_to(3.8, 12.5, 7.5, 8.0);
+        if tr.mouth == Mouth::Wide {
+            // One wide, content smile.
+            pb.move_to(-12.0, 6.5);
+            pb.quad_to(0.0, 14.0, 12.0, 6.5);
+        } else {
+            // A small "ω" smile.
+            pb.move_to(-7.5, 8.0);
+            pb.quad_to(-3.8, 12.5, 0.0, 8.8);
+            pb.quad_to(3.8, 12.5, 7.5, 8.0);
+        }
         p.stroke(&affine_path(pb.finish(), f), mouth_line, 1.9 * h.scale);
     }
-    // philtrum
-    p.stroke(&affine_path(polyline(&[pt(0.0, 4.5), pt(0.0, 8.8)]), f), mouth_line, 1.8 * h.scale);
+    if matches!(tr.mouth, Mouth::Dog | Mouth::Cat) {
+        // philtrum
+        let top = if tr.mouth_drop != 0.0 { 4.5 - tr.mouth_drop.min(4.0) } else { 4.5 };
+        p.stroke(&affine_path(polyline(&[pt(0.0, top), pt(0.0, 8.8)]), f), mouth_line, 1.8 * h.scale);
+    }
     // nose
     let art = p.art;
-    p.fill(&art.at("nose", 0.0).map_ctrl(|q| f.map(q)).to_path(), pal.nose);
-    p.fill(&art.at("nose.shine", 0.0).map_ctrl(|q| f.map(q)).to_path(), WHITE.fade(0.7));
+    p.fill(&art.at("nose", 0.0).map_ctrl(|q| nose_frame.map(q)).to_path(), pal.nose);
+    p.fill(&art.at("nose.shine", 0.0).map_ctrl(|q| nose_frame.map(q)).to_path(), WHITE.fade(0.7));
+}
+
+// ---- headphones & accessories -------------------------------------------------------------------
+
+/// Headphones while music plays: a band hugging the top of the head (offset from the species'
+/// own silhouette, so it fits every pet) and two cups over the cheeks in the species' accent
+/// colour. `pose.headphones` (0..1) slides them on from above.
+fn draw_headphones(p: &mut Painter, pose: &Pose, skin: &Skin, rig: &Rig) {
+    let k = clamp01(pose.headphones);
+    if k <= 0.01 {
+        return;
+    }
+    let h = &rig.head;
+    let tr = skin.species.traits();
+    let t = h.yaw / TURN_YAW;
+    let outline = head_space_outline(p.art, skin, t);
+    if outline.len() < 8 {
+        return;
+    }
+    // Where the cups sit: the widest points of the head between the eyes and the mouth.
+    let cup_y = (tr.eye.y + 6.0).clamp(-6.0, 12.0);
+    let side_x = |s: f32| {
+        outline
+            .iter()
+            .filter(|q| (q.y - cup_y).abs() < 9.0 && q.x * s > 0.0)
+            .map(|q| q.x.abs())
+            .fold(40.0f32, f32::max)
+    };
+    let (xl, xr) = (side_x(-1.0), side_x(1.0));
+    // The band: the head outline above the cups, pushed outward. Measured from a point below
+    // the cups, every band point lies in the upper half-plane, so sorting by angle runs cleanly
+    // from the left cup over the top to the right one.
+    let centroid = pt(0.0, cup_y + 12.0);
+    let mut band: Vec<Pt> = outline
+        .iter()
+        .filter(|q| q.y < cup_y - 4.0)
+        .map(|&q| q + (q - pt(0.0, cup_y * 0.5)).normalized() * 6.0)
+        .collect();
+    if band.len() < 4 {
+        return;
+    }
+    // Order the band from the viewer-left cup over the top to the viewer-right one.
+    let angle = |q: &Pt| (q.y - centroid.y).atan2(q.x - centroid.x);
+    band.sort_by(|a, b| angle(a).partial_cmp(&angle(b)).unwrap_or(std::cmp::Ordering::Equal));
+    let drop = (1.0 - k) * 34.0;
+    let map = |q: Pt| h.map_flat(q + pt(0.0, -drop), 6.0);
+    let pts: Vec<Pt> = band.iter().map(|&q| map(q)).collect();
+    let band_path = polyline(&pts);
+    let dark = rgb(0x2E, 0x2B, 0x33);
+    let accent = tr.accent;
+    let alpha = smoothstep(0.0, 0.5, k);
+    p.stroke(&band_path, skin.palette.outline.fade(alpha), 9.5 * h.scale);
+    p.stroke(&band_path, dark.fade(alpha), 6.5 * h.scale);
+    p.stroke(&band_path, accent.lighten(0.25).fade(0.55 * alpha), 1.6 * h.scale);
+    for (s, x) in [(-1.0f32, xl), (1.0, xr)] {
+        let c = map(pt(s * (x + 2.0), cup_y));
+        let (rx, ry) = (9.5 * h.scale, 15.0 * h.scale);
+        let rot = h.tilt + s * 0.08;
+        let cup: Vec<Pt> = ellipse_pts(Pt::ZERO, rx, ry, 36).into_iter().map(|q| c + q.rotate(rot)).collect();
+        let pad: Vec<Pt> = ellipse_pts(pt(-s * 2.5 * h.scale, 0.0), rx * 0.55, ry * 0.7, 28).into_iter().map(|q| c + q.rotate(rot)).collect();
+        let cup_path = poly(&cup);
+        p.stroke(&cup_path, skin.palette.outline.fade(alpha), 2.6 * h.scale);
+        p.fill_shader(&cup_path, linear(c + pt(0.0, -ry), c + pt(0.0, ry), accent.lighten(0.15).fade(alpha), accent.darken(0.12).fade(alpha)), accent);
+        p.fill(&poly(&pad), accent.darken(0.28).fade(0.55 * alpha));
+        p.fill(&circle(c + pt(-rx * 0.25, -ry * 0.45).rotate(rot), 2.0 * h.scale), WHITE.fade(0.6 * alpha));
+    }
+}
+
+/// A species' signature prop on top of the head (the capybara's mandarin).
+fn draw_accessory(p: &mut Painter, pose: &Pose, skin: &Skin, rig: &Rig) {
+    let Some(acc) = skin.species.traits().accessory else { return };
+    let h = &rig.head;
+    let outline = head_space_outline(p.art, skin, h.yaw / TURN_YAW);
+    let top = outline.iter().filter(|q| q.x.abs() < 10.0).map(|q| q.y).fold(0.0f32, f32::min);
+    match acc {
+        Accessory::Mandarin => {
+            let r = 13.0;
+            // Rolls a little when the head tilts, and lifts off a touch during zoomies hops.
+            let roll = (pose.head_tilt * 0.8).clamp(-0.4, 0.4);
+            let c = h.map_flat(pt(roll * 14.0, top - r * 0.62 - 2.0 * pose.headphones), 7.0);
+            let rr = r * h.scale;
+            let fruit: Vec<Pt> = ellipse_pts(Pt::ZERO, rr * 1.06, rr * 0.92, 40).into_iter().map(|q| c + q.rotate(h.tilt + roll)).collect();
+            let path = poly(&fruit);
+            let orange = rgb(0xF5, 0x9A, 0x2B);
+            p.stroke(&path, skin.palette.outline, 2.4 * h.scale);
+            p.fill_shader(&path, radial(c + pt(-rr * 0.35, -rr * 0.35), rr * 1.5, rr * 1.5, rgb(0xFF, 0xC0, 0x5E), orange.darken(0.08)), orange);
+            for (dx, dy) in [(-0.45f32, -0.1f32), (0.2, 0.35), (0.5, -0.2), (-0.1, 0.55), (-0.55, 0.35)] {
+                p.fill(&circle(c + pt(dx * rr, dy * rr).rotate(h.tilt + roll), 0.7 * h.scale), orange.darken(0.2).fade(0.6));
+            }
+            // stem and leaf
+            let up = pt(0.0, -1.0).rotate(h.tilt + roll);
+            let side = up.perp();
+            let stem = c + up * (rr * 0.9);
+            p.stroke(&polyline(&[stem, stem + up * (3.0 * h.scale)]), rgb(0x5A, 0x3A, 0x1E), 2.0 * h.scale);
+            let tip = stem + up * (5.0 * h.scale) + side * (13.0 * h.scale);
+            let leaf_a = quad_path(stem + up * (2.0 * h.scale), stem + up * (11.0 * h.scale) + side * (4.0 * h.scale), tip);
+            let leaf_b = quad_path(tip, stem + up * (0.5 * h.scale) + side * (9.0 * h.scale), stem + up * (2.0 * h.scale));
+            let mut pb = PathBuilder::new();
+            for seg in [&leaf_a, &leaf_b].into_iter().flatten() {
+                for (i, s) in seg.segments().enumerate() {
+                    match s {
+                        tiny_skia::PathSegment::MoveTo(q) if i == 0 && pb.is_empty() => pb.move_to(q.x, q.y),
+                        tiny_skia::PathSegment::QuadTo(c1, e) => pb.quad_to(c1.x, c1.y, e.x, e.y),
+                        _ => {}
+                    }
+                }
+            }
+            pb.close();
+            let leaf = pb.finish();
+            p.fill(&leaf, rgb(0x6D, 0xA8, 0x4B));
+            p.stroke(&leaf, skin.palette.outline, 1.6 * h.scale);
+        }
+    }
 }
 
 // ---- mouse & keyboard -------------------------------------------------------------------------
@@ -1916,6 +2231,23 @@ fn draw_particles(p: &mut Painter, pose: &Pose) {
                 p.fill(&path, rgb(0xFF, 0xD3, 0x4D).fade(fade));
                 p.stroke(&path, rgb(0xC0, 0x8A, 0x10).fade(fade), 1.0);
             }
+            ParticleKind::Note => {
+                // An eighth note that sways as it floats up.
+                let s = part.size * (0.6 + 0.4 * smoothstep(0.0, 0.18, k));
+                let rot = (part.age * 3.0 + part.spin).sin() * 0.25;
+                let c = part.pos;
+                let m = |x: f32, y: f32| c + pt(x * s, y * s).rotate(rot);
+                let head = poly(&ellipse_pts(Pt::ZERO, 0.42, 0.3, 20).iter().map(|q| m(q.rotate(-0.4).x, q.rotate(-0.4).y + 0.7)).collect::<Vec<_>>());
+                let stem = polyline(&[m(0.36, 0.62), m(0.36, -0.75)]);
+                let flag = quad_path(m(0.36, -0.75), m(0.95, -0.45), m(0.78, 0.05));
+                let ink = rgb(0x3A, 0x32, 0x42);
+                for (w, c) in [(s * 0.16 + 3.0, WHITE.fade(fade * 0.9)), (s * 0.16, ink.fade(fade))] {
+                    p.stroke(&stem, c, w);
+                    p.stroke(&flag, c, w);
+                }
+                p.stroke(&head, WHITE.fade(fade * 0.9), 3.0);
+                p.fill(&head, ink.fade(fade));
+            }
             ParticleKind::Question => {
                 // A bouncy "?" that pops in, wobbles and floats away.
                 let s = part.size * (0.6 + 0.4 * smoothstep(0.0, 0.15, k));
@@ -2019,8 +2351,10 @@ mod tests {
         for skin in BUILTINS.map(|(_, f)| f()) {
             let pose = Pose::neutral();
             let rig = Rig::new(&skin.shape, &pose);
-            let legs = Legs::new(art::builtin(), &pose, &skin, &rig);
-            let chest = map_pts(&chest_pts(art::builtin(), &skin).unwrap(), |q| rig.body.map(q));
+            let art = skin.species.art();
+            let legs = Legs::new(art, &pose, &skin, &rig);
+            let Some(chest) = chest_pts(art, &skin) else { continue };
+            let chest = map_pts(&chest, |q| rig.body.map(q));
             for side in 0..2 {
                 assert!(point_in_polygon(rig.shoulder(side), &legs.torso), "{} shoulder {side}", skin.name);
                 let leg = &legs.items[legs.front[side]];
@@ -2162,7 +2496,17 @@ mod tests {
             let pm = render_icon(&skin, 32, EyeColor::Brown);
             assert_eq!(pm.width(), 32);
             let filled = opaque_pixels(&pm);
-            assert!(filled > 32 * 32 / 3, "{} icon {filled}", skin.name);
+            // Wide gills and tall ears zoom the face out a little so their tips fit (see render_icon).
+            assert!(filled > 32 * 32 * 3 / 10, "{} icon {filled}", skin.name);
+        }
+    }
+
+    #[test]
+    fn icons_keep_every_ear_and_gill_inside() {
+        for skin in BUILTINS.map(|(_, f)| f()) {
+            let pm = render_icon(&skin, 256, EyeColor::Brown);
+            let (x0, y0, x1, y1) = alpha_bounds(&pm).expect("drawn");
+            assert!(x0 > 0 && y0 > 0 && x1 < 255 && y1 < 255, "{} touches the edge: {x0},{y0}..{x1},{y1}", skin.name);
         }
     }
 }

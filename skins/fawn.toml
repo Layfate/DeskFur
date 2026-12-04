@@ -1,7 +1,8 @@
-# DeskCorgi skin. Every value is optional except format_version, name and palette.body.
+# DeskFur skin. Every value is optional except format_version, name and palette.body.
 format_version = 1
 name = "Fawn Corgi"
-author = "DeskCorgi"
+author = "DeskFur"
+species = "corgi"  # corgi, cat, capybara, hamster, axolotl, penguin, panda, bunny, frog, fox or koala
 
 [palette]
 body = "#F2BD7C"
@@ -36,7 +37,7 @@ cheek_fluff = 0.9  # 0.0 to 1.5
 butt_fluff = 1.25  # 0.8 to 1.4
 tail_length = 0.7  # 0.3 to 1.4
 sock_length = 0.5  # 0.0 to 1.0
-tail_style = "stub"  # stub, curl or plume
+tail_style = "stub"  # stub, curl, plume, thin or none
 face = "blaze"  # none, blaze or urajiro
 chest = "ruff"  # none, ruff or bib
 brows = false

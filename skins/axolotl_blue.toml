@@ -1,0 +1,43 @@
+# DeskFur skin. Every value is optional except format_version, name and palette.body.
+format_version = 1
+name = "Blue Axolotl"
+author = "DeskFur"
+species = "axolotl"  # corgi, cat, capybara, hamster, axolotl, penguin, panda, bunny, frog, fox or koala
+
+[palette]
+body = "#9CB4E6"
+body_shade = "#8AA2D8"
+belly = "#D6E2F8"
+legs = "#9CB4E6"
+paws = "#9CB4E6"
+pads = "#7A90C8"
+ear_outer = "#B88CE6"
+ear_inner = "#8E5CC8"
+nose = "#4A528A"
+mouth = "#3A3E70"
+tongue = "#FF8CA3"
+tail = "#9CB4E6"
+tail_tip = "#C0D2F4"
+outline = "#3A447A"
+blush = "#F09AC8"
+markings = "#768CC8"
+
+[shape]
+body_width = 1.1  # 0.85 to 1.35
+leg_length = 0.55  # 0.5 to 1.2
+head_scale = 1.15  # 0.85 to 1.2
+muzzle_length = 0.85  # 0.6 to 1.4
+ear_size = 1.2  # 0.6 to 1.5
+ear_spread = 0.0  # -0.2 to 0.8
+ear_pointiness = 0.66  # 0.5 to 1.5
+eye_size = 1.32  # 0.7 to 1.4
+eye_lid = 0.0  # 0.0 to 0.5
+eye_slant = 0.0  # -0.3 to 0.3
+cheek_fluff = 0.0  # 0.0 to 1.5
+butt_fluff = 1.0  # 0.8 to 1.4
+tail_length = 0.9  # 0.3 to 1.4
+sock_length = 0.0  # 0.0 to 1.0
+tail_style = "plume"  # stub, curl, plume, thin or none
+face = "none"  # none, blaze or urajiro
+chest = "bib"  # none, ruff or bib
+brows = false

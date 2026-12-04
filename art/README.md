@@ -9,17 +9,17 @@ never needs a recompile**.
 ## The loop
 
 ```sh
-cargo run -q -p deskcorgi-core --example art -- check                    # text: parse, symmetry, self-crossings, render sanity
-cargo run -q -p deskcorgi-core --example art -- sheet                    # out/art/sheet.png: 4 poses × 3 head turns
-cargo run -q -p deskcorgi-core --example art -- sheet --view head --pose idle --turn 0,1 --cell 230
-cargo run -q -p deskcorgi-core --example art -- sheet --compare old.toml # every cell as old | new
-cargo run -q -p deskcorgi-core --example art -- diff old.toml            # changed pixels per pose, no image
+cargo run -q -p deskfur-core --example art -- check                    # text: parse, symmetry, self-crossings, render sanity
+cargo run -q -p deskfur-core --example art -- sheet                    # out/art/sheet.png: 4 poses × 3 head turns
+cargo run -q -p deskfur-core --example art -- sheet --view head --pose idle --turn 0,1 --cell 230
+cargo run -q -p deskfur-core --example art -- sheet --compare old.toml # every cell as old | new
+cargo run -q -p deskfur-core --example art -- diff old.toml            # changed pixels per pose, no image
 ```
 
 Sheet options: `--view dog|head`, `--skin corgi|all`, `--pose idle,happy,focus,sleep`,
 `--turn -1,0,1` (any numbers from -1 to 1), `--cell PX` (cell width), `--out FILE`, `--art FILE`.
 
-**Live:** start the app with `DESKCORGI_ART` set to this file's path and every save shows up on
+**Live:** start the app with `DESKFUR_ART` set to this file's path and every save shows up on
 the running dog within half a second (a file that does not parse is ignored and the last good art
 stays).
 

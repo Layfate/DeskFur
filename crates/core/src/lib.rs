@@ -1,4 +1,4 @@
-//! DeskCorgi core: everything that is the same on every platform.
+//! DeskFur core: everything that is the same on every platform.
 //!
 //! The platform layer feeds [`input::InputEvent`]s into a [`pet::Pet`], calls
 //! [`pet::Pet::update`] once per frame and draws the result with [`render::Renderer`] into
@@ -17,8 +17,14 @@ pub mod render;
 pub mod rig;
 pub mod scene;
 pub mod skin;
+pub mod species;
+pub mod coats;
+pub mod license;
 pub mod spring;
 pub mod state;
+
+/// The DeskFur website (downloads, DeskFur Pro).
+pub const WEBSITE: &str = "https://deskfur.app";
 
 /// Re-exported so platform crates use the exact same version.
 pub use tiny_skia;
@@ -29,6 +35,7 @@ pub use input::{InputEvent, MouseButton};
 pub use pet::{FrameInput, Pet, Pose};
 pub use render::{RenderOptions, Renderer};
 pub use skin::Skin;
+pub use species::Species;
 pub use state::{Mood, MoodConfig};
 
 /// Mood settings derived from the user's settings.

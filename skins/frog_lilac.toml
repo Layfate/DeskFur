@@ -1,0 +1,43 @@
+# DeskFur skin. Every value is optional except format_version, name and palette.body.
+format_version = 1
+name = "Lilac Frog"
+author = "DeskFur"
+species = "frog"  # corgi, cat, capybara, hamster, axolotl, penguin, panda, bunny, frog, fox or koala
+
+[palette]
+body = "#B89CE0"
+body_shade = "#A688D2"
+belly = "#F0E8FA"
+legs = "#B89CE0"
+paws = "#B89CE0"
+pads = "#D1BEEC"
+ear_outer = "#B89CE0"
+ear_inner = "#B89CE0"
+nose = "#4A366E"
+mouth = "#4A366E"
+tongue = "#FF8CA3"
+tail = "#B89CE0"
+tail_tip = "#B89CE0"
+outline = "#4A366E"
+blush = "#FF8FA6"
+markings = "#9478BE"
+
+[shape]
+body_width = 1.2  # 0.85 to 1.35
+leg_length = 0.55  # 0.5 to 1.2
+head_scale = 1.16  # 0.85 to 1.2
+muzzle_length = 0.85  # 0.6 to 1.4
+ear_size = 1.0  # 0.6 to 1.5
+ear_spread = 0.3  # -0.2 to 0.8
+ear_pointiness = 0.66  # 0.5 to 1.5
+eye_size = 1.36  # 0.7 to 1.4
+eye_lid = 0.0  # 0.0 to 0.5
+eye_slant = 0.0  # -0.3 to 0.3
+cheek_fluff = 0.0  # 0.0 to 1.5
+butt_fluff = 1.1  # 0.8 to 1.4
+tail_length = 0.5  # 0.3 to 1.4
+sock_length = 0.0  # 0.0 to 1.0
+tail_style = "none"  # stub, curl, plume, thin or none
+face = "blaze"  # none, blaze or urajiro
+chest = "bib"  # none, ruff or bib
+brows = false

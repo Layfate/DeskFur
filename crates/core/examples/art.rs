@@ -1,12 +1,12 @@
 //! The art loop: check and preview `art/corgi.toml` without recompiling anything.
 //!
 //! ```text
-//! cargo run -q -p deskcorgi-core --example art -- check  [--art FILE]
-//! cargo run -q -p deskcorgi-core --example art -- sheet  [--art FILE] [--compare OLD] [--view dog|head]
+//! cargo run -q -p deskfur-core --example art -- check  [--art FILE]
+//! cargo run -q -p deskfur-core --example art -- sheet  [--art FILE] [--compare OLD] [--view dog|head]
 //!                                                        [--skin corgi|all] [--cell PX] [--out FILE]
 //!                                                        [--pose idle,happy,focus,sleep] [--turn -1,0,1]
 //!   --view arms with --pose type,keys,far,mouse,click,wave shows the legs in real poses.
-//! cargo run -q -p deskcorgi-core --example art -- diff OLD [--art FILE]
+//! cargo run -q -p deskfur-core --example art -- diff OLD [--art FILE]
 //! ```
 //!
 //! `sheet` writes one small contact sheet: rows are poses (idle, happy, focus, sleep), columns
@@ -16,23 +16,26 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use deskcorgi_core::art::{self, parse_art, Art, Shape, TURN_YAW};
-use deskcorgi_core::geom::{pt, Pt};
-use deskcorgi_core::rig::Rig;
-use deskcorgi_core::scene::DOG_X;
-use deskcorgi_core::skin::{self, Skin};
-use deskcorgi_core::{Pose, RenderOptions, Renderer};
+use deskfur_core::art::{self, parse_art, Art, Shape, TURN_YAW};
+use deskfur_core::geom::{pt, Pt};
+use deskfur_core::rig::Rig;
+use deskfur_core::scene::DOG_X;
+use deskfur_core::skin::{self, Skin};
+use deskfur_core::species::{self, Species};
+use deskfur_core::{Pose, RenderOptions, Renderer};
 use tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
 
 const POSES: [&str; 4] = ["idle", "happy", "focus", "sleep"];
+/// Extra poses for `--pose`, not in the default sheet.
+const EXTRA_POSES: [&str; 1] = ["music"];
 /// Poses taken from running the real behaviour for a moment, so the paws are exactly where the
 /// app puts them (for `--view arms`).
 const ARM_POSES: [&str; 6] = ["type", "keys", "far", "mouse", "click", "wave"];
 const TURNS: [f32; 3] = [-1.0, 0.0, 1.0];
 
 fn sim(name: &str, skin: &Skin) -> Pose {
-    use deskcorgi_core::keymap::key;
-    use deskcorgi_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet};
+    use deskfur_core::keymap::key;
+    use deskfur_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet};
     let cfg = MoodConfig { sleep: false, ..Default::default() };
     let mut pet = Pet::new(7);
     let far = Some(pt(-200.0, -120.0));
@@ -112,6 +115,13 @@ fn pose(name: &str, turn: f32, skin: &Skin) -> Pose {
             p.focus = 1.0;
             p.head_pitch = 0.08;
         }
+        "music" => {
+            p.headphones = 1.0;
+            p.song = Some(deskfur_core::pet::SongBubble { title: "SUNDAY MORNING".into(), artist: "MAROON 5".into(), age: 1.0, life: 4.0 });
+            p.eye_happy = 1.0;
+            p.blush = 0.6;
+            p.head_tilt = 0.06;
+        }
         "sleep" => {
             p.eye_open = 0.0;
             p.ear_fold = 0.7;
@@ -127,6 +137,9 @@ fn pose(name: &str, turn: f32, skin: &Skin) -> Pose {
 struct Args {
     cmd: String,
     art: PathBuf,
+    /// `--art` or `--species` was given: draw every skin with that art. Otherwise each skin is
+    /// drawn with its own species' art.
+    art_given: bool,
     compare: Option<PathBuf>,
     view: String,
     skins: Vec<Skin>,
@@ -146,6 +159,7 @@ fn parse_args() -> Result<Args, String> {
     let mut a = Args {
         cmd,
         art: root().join("art/corgi.toml"),
+        art_given: false,
         compare: None,
         view: "dog".into(),
         skins: vec![skin::corgi()],
@@ -157,7 +171,17 @@ fn parse_args() -> Result<Args, String> {
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or(format!("{flag} needs a value"));
         match flag.as_str() {
-            "--art" => a.art = PathBuf::from(val()?),
+            "--art" => {
+                a.art = PathBuf::from(val()?);
+                a.art_given = true;
+            }
+            "--species" => {
+                let v = val()?;
+                let s = Species::from_id(&v).ok_or(format!("unknown species {v}"))?;
+                a.art = if s == Species::Corgi { root().join("art/corgi.toml") } else { root().join(format!("art/species/{v}.toml")) };
+                a.art_given = true;
+                a.skins = skin::coats_of(s).into_iter().map(|(_, f)| f()).collect();
+            }
             "--compare" => a.compare = Some(PathBuf::from(val()?)),
             "--view" => a.view = val()?,
             "--cell" => a.cell = Some(val()?.parse().map_err(|_| "--cell takes a number of pixels")?),
@@ -166,7 +190,7 @@ fn parse_args() -> Result<Args, String> {
                 let v = val()?;
                 a.poses = v
                     .split(',')
-                    .map(|n| POSES.iter().chain(&ARM_POSES).copied().find(|p| *p == n.trim()).ok_or(format!("unknown pose {n} ({}, {})", POSES.join(", "), ARM_POSES.join(", "))))
+                    .map(|n| POSES.iter().chain(&ARM_POSES).chain(&EXTRA_POSES).copied().find(|p| *p == n.trim()).ok_or(format!("unknown pose {n} ({}, {})", POSES.join(", "), ARM_POSES.join(", "))))
                     .collect::<Result<_, _>>()?;
             }
             "--turn" => {
@@ -177,7 +201,8 @@ fn parse_args() -> Result<Args, String> {
                 let v = val()?;
                 a.skins = match v.as_str() {
                     "all" => skin::BUILTINS.iter().map(|(_, f)| f()).collect(),
-                    id => vec![skin::builtin(id).ok_or(format!("unknown skin {id} (corgi, all)"))?],
+                    "species" => species::ALL.iter().map(|s| skin::species_default(*s)).collect(),
+                    id => vec![skin::builtin(id).ok_or(format!("unknown skin {id} (corgi, all, species)"))?],
                 };
             }
             other if a.cmd == "diff" && a.compare.is_none() && !other.starts_with("--") => a.compare = Some(PathBuf::from(other)),
@@ -187,9 +212,12 @@ fn parse_args() -> Result<Args, String> {
     Ok(a)
 }
 
+/// A full art file (the corgi's), or a species file laid over the built-in corgi art.
 fn load(path: &Path) -> Result<Art, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    parse_art(&text).map_err(|e| format!("{}: {e}", path.display()))
+    parse_art(&text)
+        .or_else(|full| art::parse_art_over(&text, art::builtin()).map_err(|_| full))
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 // ---- sheet ------------------------------------------------------------------------------------
@@ -202,6 +230,7 @@ fn region(view: &str, skin: &Skin, pose: &Pose) -> (f32, f32, f32, f32) {
             (c.x - 95.0, c.y - 128.0, 190.0, 204.0)
         }
         "arms" => (DOG_X - 172.0, 150.0, 290.0, 172.0),
+        "canvas" => (0.0, 0.0, deskfur_core::scene::CANVAS_W, deskfur_core::scene::CANVAS_H),
         _ => (DOG_X - 118.0, 22.0, 236.0, 300.0),
     }
 }
@@ -230,7 +259,9 @@ fn sheet(a: &Args) -> Result<(), String> {
             for &turn in &a.turns {
                 for art in &arts {
                     let mut r = Renderer::new(1.0);
-                    r.set_art((*art).clone());
+                    if a.art_given || a.compare.is_some() {
+                        r.set_art((*art).clone());
+                    }
                     row.push(render_cell(&mut r, skin, &pose(name, turn, skin), &a.view, cell_w));
                 }
             }
@@ -380,13 +411,13 @@ fn check(a: &Args) -> Result<bool, String> {
             }
         }
         println!("{line}");
-        if !art::REQUIRED.contains(&part.id.as_str()) {
+        if !art::REQUIRED.contains(&part.id.as_str()) && !art::OPTIONAL.contains(&part.id.as_str()) {
             issues.push(format!("{}: not used by the renderer (typo?)", part.id));
         }
     }
-    // Render sanity: every skin, every turn.
-    for (_, f) in skin::BUILTINS {
-        let skin = f();
+    // Render sanity: every skin of this art's species (default: every built-in), every turn.
+    let skins: Vec<Skin> = if a.art_given { a.skins.clone() } else { skin::BUILTINS.iter().map(|(_, f)| f()).collect() };
+    for skin in skins {
         for turn in TURNS {
             let p = pose("idle", turn, &skin);
             let mut r = Renderer::new(1.0);

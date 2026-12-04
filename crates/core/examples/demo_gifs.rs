@@ -2,20 +2,20 @@
 //! and a nap): a different corgi coat in each, on a soft grey-green gradient, with a mouse
 //! pointer where the cursor is. Frames are drawn at `RES` times the 520 x 460 layout so the
 //! GIFs stay sharp on high-density screens.
-//! Run with `cargo run --release -p deskcorgi-core --example demo_gifs`. It writes
+//! Run with `cargo run --release -p deskfur-core --example demo_gifs`. It writes
 //! `out/demo/<name>/f0000.png …`; `tools/demo_gifs.sh` runs this and turns the frames into
 //! `assets/demo_<name>.gif` with ffmpeg.
 
 use std::path::Path;
 
-use deskcorgi_core::geom::{pt, Pt};
-use deskcorgi_core::keymap::{key_from_set1, label_from_set1};
-use deskcorgi_core::skin::{self, Skin};
-use deskcorgi_core::tiny_skia::{
+use deskfur_core::geom::{pt, Pt};
+use deskfur_core::keymap::{key_from_set1, label_from_set1};
+use deskfur_core::skin::{self, Skin};
+use deskfur_core::tiny_skia::{
     Color, FillRule, GradientStop, LinearGradient, Paint, PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Rect, SpreadMode, Stroke,
     Transform,
 };
-use deskcorgi_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet, RenderOptions, Renderer};
+use deskfur_core::{FrameInput, InputEvent, MoodConfig, MouseButton, Pet, RenderOptions, Renderer};
 
 /// Layout size in logical pixels; the frames are `RES` times larger.
 const W: u32 = 520;
@@ -84,7 +84,7 @@ fn draw_cursor(pm: &mut Pixmap, tip: Pt) {
     let mut white = Paint::default();
     white.set_color_rgba8(255, 255, 255, 255);
     white.anti_alias = true;
-    let stroke = Stroke { width: 2.2 * RES, line_join: deskcorgi_core::tiny_skia::LineJoin::Round, ..Stroke::default() };
+    let stroke = Stroke { width: 2.2 * RES, line_join: deskfur_core::tiny_skia::LineJoin::Round, ..Stroke::default() };
     pm.stroke_path(&path, &white, &stroke, Transform::identity(), None);
     pm.fill_path(&path, &black, FillRule::Winding, Transform::identity(), None);
 }
@@ -235,6 +235,7 @@ fn pickup(_: &mut Pet, i: usize) -> Frame {
             cursor_screen: Some(pt(px.x / W as f32, px.y / H as f32)),
             dragging,
             drag_velocity: velocity,
+            music: false,
         },
         pointer: Some(px),
         dog_at,

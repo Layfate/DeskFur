@@ -3,7 +3,7 @@
 
 use std::ptr::null_mut;
 
-use deskcorgi_core::tiny_skia::Pixmap;
+use deskfur_core::tiny_skia::Pixmap;
 use windows_sys::Win32::Foundation::{HWND, POINT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::{
     BitBlt, CreateBitmap, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject, AC_SRC_ALPHA,

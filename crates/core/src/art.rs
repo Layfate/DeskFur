@@ -5,7 +5,7 @@
 //! still owns everything that moves or is generated (legs, eyes, mouth, tail, keyboard), and
 //! the skin still owns the colours. Editing the art file never needs a recompile: the
 //! `art` example renders and checks it straight from disk, and the app reloads it live when
-//! `DESKCORGI_ART` points at it.
+//! `DESKFUR_ART` points at it.
 //!
 //! **2.5D:** a part may carry a `turn` keyframe: the same path drawn with the head turned to
 //! the viewer's right by [`TURN_YAW`]. The renderer blends front → turn by how far the head
@@ -93,6 +93,10 @@ pub struct Art {
 }
 
 /// Parts the renderer needs. An art file without one of these is rejected.
+/// Optional parts a species file may add: `face.marks` (head dome, `markings` colour, e.g. a
+/// panda's eye patches) and `ear.tip` (ear space, `markings` colour, clipped by the ear).
+pub const OPTIONAL: &[&str] = &["face.marks", "ear.tip"];
+
 pub const REQUIRED: &[&str] = &[
     "head",
     "face.blaze",
@@ -126,6 +130,11 @@ impl Art {
     /// The part `id` at turn `t` (-1 = fully turned left, 0 = front, 1 = fully right).
     pub fn at(&self, id: &str, t: f32) -> Shape {
         self.part(id).at(t)
+    }
+
+    /// An optional part (`face.marks`, `ear.tip`…), if this art has it.
+    pub fn get(&self, id: &str, t: f32) -> Option<Shape> {
+        self.parts.iter().find(|p| p.id == id).map(|p| p.at(t))
     }
 }
 
@@ -531,13 +540,23 @@ fn same_structure(a: &Shape, b: &Shape) -> Result<(), String> {
 }
 
 pub fn parse_art(text: &str) -> Result<Art, String> {
+    parse_inner(text, None)
+}
+
+/// Parses a species art file laid over `base`: its parts replace or add to the base's parts,
+/// and `[style]` numbers it leaves out keep the base's values.
+pub fn parse_art_over(text: &str, base: &Art) -> Result<Art, String> {
+    parse_inner(text, Some(base))
+}
+
+fn parse_inner(text: &str, base: Option<&Art>) -> Result<Art, String> {
     let raw: RawArt = toml::from_str(text).map_err(|e| format!("not a valid art file: {e}"))?;
     match raw.format_version {
         Some(FORMAT_VERSION) => {}
         Some(v) => return Err(format!("format_version must be {FORMAT_VERSION}, got {v}")),
         None => return Err("format_version is missing".into()),
     }
-    let d = Style::default();
+    let d = base.map(|b| b.style.clone()).unwrap_or_default();
     let r = raw.style;
     let num = |name: &str, v: Option<f32>, def: f32, lo: f32, hi: f32| -> Result<f32, String> {
         match v {
@@ -572,6 +591,13 @@ pub fn parse_art(text: &str) -> Result<Art, String> {
             None => None,
         };
         parts.push(Part { id: p.id, front, turn, symmetric: p.symmetric });
+    }
+    if let Some(base) = base {
+        for bp in &base.parts {
+            if !parts.iter().any(|p| p.id == bp.id) {
+                parts.push(bp.clone());
+            }
+        }
     }
     for id in REQUIRED {
         if !parts.iter().any(|p| p.id == *id) {

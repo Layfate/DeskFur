@@ -13,7 +13,7 @@ use windows_sys::Win32::System::Registry::{
 };
 use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW};
 use windows_sys::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, SW_SHOWNORMAL};
+use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, SW_SHOWNORMAL};
 
 /// NUL-terminated UTF-16 for Win32 calls.
 pub fn wide(s: &str) -> Vec<u16> {
@@ -41,7 +41,7 @@ pub fn copy_wide(dst: &mut [u16], s: &str) {
 }
 
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const RUN_VALUE: &str = "DeskCorgi";
+const RUN_VALUE: &str = "DeskFur";
 
 fn autostart_command() -> Option<Vec<u16>> {
     let exe = std::env::current_exe().ok()?;
@@ -102,6 +102,20 @@ pub fn set_autostart(on: bool) -> bool {
     }
 }
 
+/// The Run entry written while the app was called DeskCorgi.
+const LEGACY_RUN_VALUE: &str = "DeskCorgi";
+
+/// Replaces an old DeskCorgi Run entry with a DeskFur one pointing at this exe.
+pub fn migrate_autostart() {
+    let Some(key) = open_run_key(KEY_SET_VALUE | KEY_QUERY_VALUE) else { return };
+    let name = wide(LEGACY_RUN_VALUE);
+    let existed = unsafe { RegDeleteValueW(key.0, name.as_ptr()) } == 0;
+    drop(key);
+    if existed {
+        set_autostart(true);
+    }
+}
+
 pub fn is_elevated() -> bool {
     unsafe { IsUserAnAdmin() != 0 }
 }
@@ -125,12 +139,59 @@ pub fn message(owner: HWND, title: &str, text: &str, warning: bool) {
     }
 }
 
+/// Asks a yes/no question. True for Yes.
+pub fn ask(owner: HWND, title: &str, text: &str) -> bool {
+    let t = wide(title);
+    let m = wide(text);
+    unsafe { MessageBoxW(owner, m.as_ptr(), t.as_ptr(), MB_YESNO | MB_ICONINFORMATION) == IDYES }
+}
+
+/// Opens a web page in the default browser.
+pub fn open_url(url: &str) {
+    if !url.starts_with("https://") {
+        return;
+    }
+    let verb = wide("open");
+    let u = wide(url);
+    unsafe {
+        ShellExecuteW(null_mut(), verb.as_ptr(), u.as_ptr(), null(), null(), SW_SHOWNORMAL);
+    }
+}
+
+/// The text on the clipboard, if any (at most 64 KB).
+pub fn clipboard_text(owner: HWND) -> Option<String> {
+    use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+    unsafe {
+        if OpenClipboard(owner) == 0 {
+            return None;
+        }
+        let mut out = None;
+        let h = GetClipboardData(CF_UNICODETEXT as u32);
+        if !h.is_null() {
+            let p = GlobalLock(h) as *const u16;
+            if !p.is_null() {
+                let max = (GlobalSize(h) / 2).min(32 * 1024);
+                let mut len = 0;
+                while len < max && *p.add(len) != 0 {
+                    len += 1;
+                }
+                out = Some(String::from_utf16_lossy(std::slice::from_raw_parts(p, len)));
+                GlobalUnlock(h);
+            }
+        }
+        CloseClipboard();
+        out
+    }
+}
+
 /// Shows the standard "Open" dialog for a skin file.
 pub fn pick_skin_file(owner: HWND) -> Option<PathBuf> {
     let mut file = vec![0u16; 4096];
     // Filter pairs separated by NULs, ending with a double NUL.
-    let filter: Vec<u16> = "DeskCorgi skin (*.toml)\0*.toml\0All files (*.*)\0*.*\0\0".encode_utf16().collect();
-    let title = wide("Import a DeskCorgi skin");
+    let filter: Vec<u16> = "DeskFur skin (*.toml)\0*.toml\0All files (*.*)\0*.*\0\0".encode_utf16().collect();
+    let title = wide("Import a DeskFur skin");
     let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
     ofn.hwndOwner = owner;

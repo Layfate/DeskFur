@@ -1,5 +1,5 @@
 [package]
-name = "deskcorgi"
+name = "deskfur"
 description = "A tiny desktop dog that mirrors your keyboard and mouse."
 version.workspace = true
 edition.workspace = true
@@ -8,11 +8,11 @@ rust-version.workspace = true
 build = "build.rs"
 
 [[bin]]
-name = "DeskCorgi"
+name = "DeskFur"
 path = "src/main.rs"
 
 [dependencies]
-deskcorgi-core = { path = "../crates/core" }
+deskfur-core = { path = "../crates/core" }
 
 [target.'cfg(windows)'.dependencies]
-deskcorgi-windows = { path = "../crates/platform-windows" }
+deskfur-windows = { path = "../crates/platform-windows" }

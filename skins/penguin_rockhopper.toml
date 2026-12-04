@@ -1,0 +1,58 @@
+# DeskFur skin. Every value is optional except format_version, name and palette.body.
+format_version = 1
+name = "Rockhopper Penguin"
+author = "DeskFur"
+species = "penguin"  # corgi, cat, capybara, hamster, axolotl, penguin, panda, bunny, frog, fox or koala
+
+[palette]
+body = "#30333A"
+body_shade = "#272A30"
+belly = "#FBF8F2"
+legs = "#30333A"
+paws = "#30333A"
+pads = "#30333A"
+ear_outer = "#30333A"
+ear_inner = "#30333A"
+nose = "#E85032"
+mouth = "#8C361F"
+tongue = "#FF8CA3"
+tail = "#30333A"
+tail_tip = "#30333A"
+outline = "#181A1E"
+blush = "#FF9AA0"
+markings = "#272A30"
+iris = "#C83A30"
+
+[shape]
+body_width = 1.15  # 0.85 to 1.35
+leg_length = 0.5  # 0.5 to 1.2
+head_scale = 1.13  # 0.85 to 1.2
+muzzle_length = 0.85  # 0.6 to 1.4
+ear_size = 1.0  # 0.6 to 1.5
+ear_spread = 0.3  # -0.2 to 0.8
+ear_pointiness = 0.66  # 0.5 to 1.5
+eye_size = 1.15  # 0.7 to 1.4
+eye_lid = 0.0  # 0.0 to 0.5
+eye_slant = 0.0  # -0.3 to 0.3
+cheek_fluff = 0.0  # 0.0 to 1.5
+butt_fluff = 1.1  # 0.8 to 1.4
+tail_length = 0.4  # 0.3 to 1.4
+sock_length = 0.0  # 0.0 to 1.0
+tail_style = "stub"  # stub, curl, plume, thin or none
+face = "blaze"  # none, blaze or urajiro
+chest = "bib"  # none, ruff or bib
+brows = false
+
+[[marks]]
+space = "head"
+kind = "polygon"
+color = "#FAD23C"
+width = 2.0
+points = [[-14.1, -18.7], [-14.7, -18.3], [-15.8, -18.1], [-17.4, -18.3], [-19.5, -18.7], [-21.9, -19.4], [-24.5, -20.3], [-27.1, -21.4], [-29.8, -22.7], [-32.2, -24.0], [-34.3, -25.3], [-36.0, -26.6], [-37.2, -27.7], [-37.8, -28.6], [-37.9, -29.3], [-37.3, -29.7], [-36.2, -29.9], [-34.6, -29.7], [-32.5, -29.3], [-30.1, -28.6], [-27.5, -27.7], [-24.9, -26.6], [-22.2, -25.3], [-19.8, -24.0], [-17.7, -22.7], [-16.0, -21.4], [-14.8, -20.3], [-14.2, -19.4]]
+
+[[marks]]
+space = "head"
+kind = "polygon"
+color = "#FAD23C"
+width = 2.0
+points = [[37.9, -29.3], [37.8, -28.6], [37.2, -27.7], [36.0, -26.6], [34.3, -25.3], [32.2, -24.0], [29.8, -22.7], [27.1, -21.4], [24.5, -20.3], [21.9, -19.4], [19.5, -18.7], [17.4, -18.3], [15.8, -18.1], [14.7, -18.3], [14.1, -18.7], [14.2, -19.4], [14.8, -20.3], [16.0, -21.4], [17.7, -22.7], [19.8, -24.0], [22.2, -25.3], [24.9, -26.6], [27.5, -27.7], [30.1, -28.6], [32.5, -29.3], [34.6, -29.7], [36.2, -29.9], [37.3, -29.7]]

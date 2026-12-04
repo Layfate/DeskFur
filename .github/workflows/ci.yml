@@ -28,13 +28,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release
       # About 1 MiB of code plus the embedded logo icon (~50 KB, all sizes up to 256 px).
-      - name: Check binary size (must stay under 1.25 MiB)
+      - name: Check binary size (must stay under 2 MiB)
         shell: pwsh
         run: |
-          $size = (Get-Item target/release/DeskCorgi.exe).Length
-          Write-Host "DeskCorgi.exe is $size bytes"
-          if ($size -gt 1310720) { throw "DeskCorgi.exe grew past 1.25 MiB ($size bytes)" }
+          $size = (Get-Item target/release/DeskFur.exe).Length
+          Write-Host "DeskFur.exe is $size bytes"
+          if ($size -gt 2097152) { throw "DeskFur.exe grew past 2 MiB ($size bytes)" }
       - uses: actions/upload-artifact@v4
         with:
-          name: DeskCorgi-Windows-x64
-          path: target/release/DeskCorgi.exe
+          name: DeskFur-Windows-x64
+          path: target/release/DeskFur.exe

@@ -1,0 +1,43 @@
+# DeskFur skin. Every value is optional except format_version, name and palette.body.
+format_version = 1
+name = "Brown Panda"
+author = "DeskFur"
+species = "panda"  # corgi, cat, capybara, hamster, axolotl, penguin, panda, bunny, frog, fox or koala
+
+[palette]
+body = "#F6EEE2"
+body_shade = "#E8DCCC"
+belly = "#FFFFFF"
+legs = "#7A5642"
+paws = "#7A5642"
+pads = "#957868"
+ear_outer = "#7A5642"
+ear_inner = "#8A6A59"
+nose = "#5C4132"
+mouth = "#5C4132"
+tongue = "#FF8CA3"
+tail = "#F6EEE2"
+tail_tip = "#F6EEE2"
+outline = "#4A3428"
+blush = "#FFA0A8"
+markings = "#7A5642"
+
+[shape]
+body_width = 1.25  # 0.85 to 1.35
+leg_length = 0.6  # 0.5 to 1.2
+head_scale = 1.15  # 0.85 to 1.2
+muzzle_length = 0.85  # 0.6 to 1.4
+ear_size = 0.64  # 0.6 to 1.5
+ear_spread = 0.2  # -0.2 to 0.8
+ear_pointiness = 0.66  # 0.5 to 1.5
+eye_size = 1.1  # 0.7 to 1.4
+eye_lid = 0.0  # 0.0 to 0.5
+eye_slant = 0.0  # -0.3 to 0.3
+cheek_fluff = 0.4  # 0.0 to 1.5
+butt_fluff = 1.25  # 0.8 to 1.4
+tail_length = 0.45  # 0.3 to 1.4
+sock_length = 0.0  # 0.0 to 1.0
+tail_style = "stub"  # stub, curl, plume, thin or none
+face = "none"  # none, blaze or urajiro
+chest = "none"  # none, ruff or bib
+brows = false

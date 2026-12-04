@@ -1,0 +1,43 @@
+# DeskFur skin. Every value is optional except format_version, name and palette.body.
+format_version = 1
+name = "Honey Capybara"
+author = "DeskFur"
+species = "capybara"  # corgi, cat, capybara, hamster, axolotl, penguin, panda, bunny, frog, fox or koala
+
+[palette]
+body = "#D6A46C"
+body_shade = "#C7935B"
+belly = "#E6C092"
+legs = "#D6A46C"
+paws = "#BA8855"
+pads = "#7E5236"
+ear_outer = "#C7935B"
+ear_inner = "#9C6C45"
+nose = "#3B2618"
+mouth = "#4A2E1E"
+tongue = "#FF8CA3"
+tail = "#D6A46C"
+tail_tip = "#D6A46C"
+outline = "#4A2C1A"
+blush = "#F29A86"
+markings = "#B07D4A"
+
+[shape]
+body_width = 1.25  # 0.85 to 1.35
+leg_length = 0.55  # 0.5 to 1.2
+head_scale = 1.13  # 0.85 to 1.2
+muzzle_length = 1.0  # 0.6 to 1.4
+ear_size = 0.6  # 0.6 to 1.5
+ear_spread = 0.3  # -0.2 to 0.8
+ear_pointiness = 0.66  # 0.5 to 1.5
+eye_size = 0.9  # 0.7 to 1.4
+eye_lid = 0.0  # 0.0 to 0.5
+eye_slant = 0.0  # -0.3 to 0.3
+cheek_fluff = 0.0  # 0.0 to 1.5
+butt_fluff = 1.2  # 0.8 to 1.4
+tail_length = 0.3  # 0.3 to 1.4
+sock_length = 0.0  # 0.0 to 1.0
+tail_style = "stub"  # stub, curl, plume, thin or none
+face = "none"  # none, blaze or urajiro
+chest = "none"  # none, ruff or bib
+brows = false

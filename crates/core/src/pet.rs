@@ -36,6 +36,47 @@ pub enum ParticleKind {
     Star,
     /// The "?" of a puzzled head tilt.
     Question,
+    /// A music note while the pet listens to music.
+    Note,
+}
+
+/// The song bubble shown when the track changes (Now Playing). The text is kept only while
+/// the bubble is on screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SongBubble {
+    /// Upper-case lines that the stroke font can draw: title, then artist (may be empty).
+    pub title: String,
+    pub artist: String,
+    pub age: f32,
+    pub life: f32,
+}
+
+/// How long the song bubble stays.
+const SONG_LIFE: f32 = 4.0;
+/// Longest bubble line, in characters.
+const SONG_CHARS: usize = 22;
+
+/// Upper-cases `s` and keeps what the stroke font can draw, cut to `SONG_CHARS` with "...".
+fn bubble_line(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars().flat_map(|c| c.to_uppercase()) {
+        let c = match c {
+            '\u{2019}' | '\u{2018}' | '`' => '\'',
+            '\u{2013}' | '\u{2014}' => '-',
+            c => c,
+        };
+        let drawable = c == ' ' || crate::glyphs::glyph(c).is_some();
+        if drawable && !(c == ' ' && out.ends_with(' ')) {
+            out.push(c);
+        }
+    }
+    let out = out.trim().to_string();
+    if out.chars().count() > SONG_CHARS {
+        let cut: String = out.chars().take(SONG_CHARS - 3).collect();
+        format!("{}...", cut.trim_end())
+    } else {
+        out
+    }
 }
 
 /// A key the user just pressed, popping up from the dog's keyboard as a little keycap and
@@ -141,6 +182,9 @@ pub struct Pose {
     pub desk_rot: f32,
     pub desk_scale: f32,
     pub desk_alpha: f32,
+    /// Headphones on (0 = off, 1 = on); in between they slide on or off.
+    pub headphones: f32,
+    pub song: Option<SongBubble>,
 }
 
 impl Pose {
@@ -187,6 +231,8 @@ impl Pose {
             desk_rot: 0.0,
             desk_scale: 1.0,
             desk_alpha: 1.0,
+            headphones: 0.0,
+            song: None,
         }
     }
 }
@@ -237,6 +283,8 @@ pub struct FrameInput {
     pub dragging: bool,
     /// Drag velocity in canvas units per second.
     pub drag_velocity: Pt,
+    /// Music is playing and the pet should wear its headphones (Now Playing).
+    pub music: bool,
 }
 
 const MAX_HELD: usize = 16;
@@ -343,6 +391,9 @@ pub struct Pet {
     next_blep: f64,
     blep_until: f64,
     next_heart: f64,
+    headphones: Spring,
+    next_note: f64,
+    song: Option<SongBubble>,
     next_z: f64,
     yawn_start: f64,
     next_yawn: f64,
@@ -440,6 +491,9 @@ impl Pet {
             next_blep: 20.0,
             blep_until: f64::NEG_INFINITY,
             next_heart: 0.0,
+            headphones: Spring::new(0.0, 60.0, 11.0),
+            next_note: 0.0,
+            song: None,
             next_z: 0.0,
             yawn_start: f64::NEG_INFINITY,
             next_yawn: 30.0,
@@ -614,6 +668,26 @@ impl Pet {
         let drift = self.rng.range(-7.0, 7.0);
         let tilt = self.rng.range(-0.14, 0.14);
         self.popups.push(KeyPopup { label, from: key_center(id), age: 0.0, life: KEY_POPUP_LIFE, drift, tilt });
+    }
+
+    /// Shows the song bubble for a new track. Titles in scripts the stroke font cannot draw
+    /// show as a plain "NOW PLAYING".
+    pub fn show_song(&mut self, title: &str, artist: &str) {
+        let mut t = bubble_line(title);
+        let mut a = bubble_line(artist);
+        if t.chars().filter(|c| c.is_ascii_alphanumeric()).count() < 2 {
+            t = "NOW PLAYING".into();
+            a.clear();
+        }
+        if a.chars().filter(|c| c.is_ascii_alphanumeric()).count() < 2 {
+            a.clear();
+        }
+        self.song = Some(SongBubble { title: t, artist: a, age: 0.0, life: SONG_LIFE });
+    }
+
+    /// Hides the song bubble right away.
+    pub fn hide_song(&mut self) {
+        self.song = None;
     }
 
     fn spawn(&mut self, kind: ParticleKind, pos: Pt, vel: Pt, life: f32, size: f32) {
@@ -843,6 +917,25 @@ impl Pet {
             Mood::Pat => 2.0,
             _ => 0.0,
         };
+
+        // ---- music -----------------------------------------------------------------------
+        // Headphones on while music plays; the head sways and nods to a relaxed 104 bpm, and
+        // a note floats up now and then.
+        self.headphones.target = if input.music { 1.0 } else { 0.0 };
+        let grooving = input.music && matches!(mood, Mood::Idle | Mood::Typing | Mood::Excited | Mood::Pat);
+        if grooving {
+            let beat = (now * 104.0 / 60.0) as f32;
+            self.head_tilt.target += 0.06 * (PI * beat).sin();
+            self.drop.target += 2.6 * (PI * beat).sin().abs();
+            if now >= self.next_note {
+                let s = if self.rng.f32() < 0.5 { -1.0 } else { 1.0 };
+                let c = rig.head.center + pt(s * self.rng.range(44.0, 62.0), self.rng.range(-50.0, -30.0));
+                let v = pt(s * self.rng.range(6.0, 16.0), self.rng.range(-42.0, -30.0));
+                let size = self.rng.range(8.0, 11.0);
+                self.spawn(ParticleKind::Note, c, v, 2.2, size);
+                self.next_note = now + self.rng.range(1.3, 2.6) as f64;
+            }
+        }
 
         // ---- paws ----------------------------------------------------------------------
         // Once the mouse is used, the mouse paw stays resting on it (it doesn't hop back to the
@@ -1083,6 +1176,7 @@ impl Pet {
             &mut self.pitch,
             &mut self.head_tilt,
             &mut self.drop,
+            &mut self.headphones,
             &mut self.perk,
             &mut self.fold,
             &mut self.pupil,
@@ -1149,6 +1243,12 @@ impl Pet {
             k.age += dt;
         }
         self.popups.retain(|k| k.age < k.life);
+        if let Some(s) = &mut self.song {
+            s.age += dt;
+            if s.age >= s.life {
+                self.song = None;
+            }
+        }
 
         // ---- pose ----------------------------------------------------------------------
         let blink_t = ((now - self.blink_start) / 0.16) as f32;
@@ -1184,6 +1284,8 @@ impl Pet {
         p.tongue = self.tongue.value.clamp(0.0, 1.0);
         p.blush = self.blush.value.clamp(0.0, 1.0);
         p.tail_wag = wag;
+        p.headphones = self.headphones.value.clamp(0.0, 1.1);
+        p.song = self.song.clone();
         for side in 0..2 {
             p.paws[side] = PawPose { pos: paws[side], press:self.press[side].value.clamp(0.0, 1.2) };
             p.hind[side] = HindPose { pos: self.hind[side].value(), up: self.hind_up[side].value.clamp(0.0, 1.1) };

@@ -1,5 +1,5 @@
 //! Embeds the Windows application manifest (per-monitor DPI awareness v2, modern common
-//! controls, asInvoker), the DeskCorgi logo as the exe's icon and a version resource
+//! controls, asInvoker), the DeskFur logo as the exe's icon and a version resource
 //! (the Details tab in Explorer's Properties) when building with the MSVC linker.
 //!
 //! The version resource matters beyond looks: antivirus heuristics treat an unsigned exe
@@ -24,7 +24,7 @@ const LANG_EN_US: u16 = 0x0409;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=windows/app.manifest");
-    println!("cargo:rerun-if-changed=windows/deskcorgi.ico");
+    println!("cargo:rerun-if-changed=windows/deskfur.ico");
     let target = std::env::var("TARGET").unwrap_or_default();
     if target.contains("windows") && target.contains("msvc") {
         let dir = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("windows");
@@ -32,10 +32,10 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
         println!("cargo:rustc-link-arg-bins=/MANIFESTINPUT:{}", manifest.display());
 
-        let ico = std::fs::read(dir.join("deskcorgi.ico")).expect("app/windows/deskcorgi.ico");
-        let mut res = icon_res(&ico).expect("app/windows/deskcorgi.ico is not a valid .ico file");
+        let ico = std::fs::read(dir.join("deskfur.ico")).expect("app/windows/deskfur.ico");
+        let mut res = icon_res(&ico).expect("app/windows/deskfur.ico is not a valid .ico file");
         push_resource(&mut res, RT_VERSION, 1, FLAGS_VERSION, &version_info());
-        let out = Path::new(&std::env::var("OUT_DIR").unwrap()).join("deskcorgi.res");
+        let out = Path::new(&std::env::var("OUT_DIR").unwrap()).join("deskfur.res");
         std::fs::write(&out, res).unwrap();
         // link.exe accepts compiled resource files as ordinary inputs.
         println!("cargo:rustc-link-arg-bins={}", out.display());
@@ -174,15 +174,15 @@ fn version_info() -> Vec<u8> {
     }
 
     let strings = [
-        ("CompanyName", "DeskCorgi contributors".to_string()),
-        ("FileDescription", "DeskCorgi".to_string()),
+        ("CompanyName", "DeskFur contributors".to_string()),
+        ("FileDescription", "DeskFur".to_string()),
         ("FileVersion", version.clone()),
-        ("InternalName", "DeskCorgi".to_string()),
-        ("LegalCopyright", "Copyright (c) 2026 DeskCorgi contributors. MIT License.".to_string()),
-        ("OriginalFilename", "DeskCorgi.exe".to_string()),
-        ("ProductName", "DeskCorgi".to_string()),
+        ("InternalName", "DeskFur".to_string()),
+        ("LegalCopyright", "Copyright (c) 2026 DeskFur contributors. MIT License.".to_string()),
+        ("OriginalFilename", "DeskFur.exe".to_string()),
+        ("ProductName", "DeskFur".to_string()),
         ("ProductVersion", version),
-        ("Comments", format!("{} https://github.com/Layfate/DeskCorgi", env("CARGO_PKG_DESCRIPTION"))),
+        ("Comments", format!("{} https://github.com/Layfate/DeskFur", env("CARGO_PKG_DESCRIPTION"))),
     ];
     let strings: Vec<Vec<u8>> = strings.iter().map(|(k, v)| version_string(k, v)).collect();
     // 0409 = en-US, 04B0 = Unicode (1200).

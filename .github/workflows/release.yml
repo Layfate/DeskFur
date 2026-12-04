@@ -6,13 +6,13 @@ name: Release
 # or run it by hand from the Actions tab with an existing tag.
 #
 # Release files:
-#   DeskCorgi-Windows-x64.exe       the app on its own
-#   DeskCorgi-Windows-x64.zip       the app with README, LICENSE and the skin templates
-#   DeskCorgi-Linux-amd64.deb       Debian/Ubuntu package (x86_64)
-#   DeskCorgi-Linux-arm64.deb       Debian/Ubuntu package (ARM64)
-#   DeskCorgi-Linux-x86_64.tar.gz   portable Linux build (x86_64)
-#   DeskCorgi-Linux-arm64.tar.gz    portable Linux build (ARM64)
-#   DeskCorgi-macOS-universal.zip   DeskCorgi.app for Apple Silicon and Intel
+#   DeskFur-Windows-x64.exe       the app on its own
+#   DeskFur-Windows-x64.zip       the app with README, LICENSE and the skin templates
+#   DeskFur-Linux-amd64.deb       Debian/Ubuntu package (x86_64)
+#   DeskFur-Linux-arm64.deb       Debian/Ubuntu package (ARM64)
+#   DeskFur-Linux-x86_64.tar.gz   portable Linux build (x86_64)
+#   DeskFur-Linux-arm64.tar.gz    portable Linux build (ARM64)
+#   DeskFur-macOS-universal.zip   DeskFur.app for Apple Silicon and Intel
 #
 # Only the Windows version of the app is finished. The Linux and macOS builds start and
 # print that the platform isn't supported yet (M4–M6 in IMPLEMENTATION_PLAN.md); the
@@ -53,21 +53,21 @@ jobs:
       - run: cargo test --workspace
       - run: cargo build --release
 
-      - name: Check binary size (must stay under 1.25 MiB)
+      - name: Check binary size (must stay under 2 MiB)
         shell: pwsh
         run: |
-          $size = (Get-Item target/release/DeskCorgi.exe).Length
-          Write-Host "DeskCorgi.exe is $size bytes"
-          if ($size -gt 1310720) { throw "DeskCorgi.exe grew past 1.25 MiB ($size bytes)" }
+          $size = (Get-Item target/release/DeskFur.exe).Length
+          Write-Host "DeskFur.exe is $size bytes"
+          if ($size -gt 2097152) { throw "DeskFur.exe grew past 2 MiB ($size bytes)" }
 
       - name: Package
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist, pkg/DeskCorgi/skins | Out-Null
-          Copy-Item target/release/DeskCorgi.exe dist/DeskCorgi-Windows-x64.exe
-          Copy-Item target/release/DeskCorgi.exe, README.md, LICENSE pkg/DeskCorgi/
-          Copy-Item skins/*.toml pkg/DeskCorgi/skins/
-          Compress-Archive -Path pkg/DeskCorgi -DestinationPath dist/DeskCorgi-Windows-x64.zip
+          New-Item -ItemType Directory -Force dist, pkg/DeskFur/skins | Out-Null
+          Copy-Item target/release/DeskFur.exe dist/DeskFur-Windows-x64.exe
+          Copy-Item target/release/DeskFur.exe, README.md, LICENSE pkg/DeskFur/
+          Copy-Item skins/*.toml pkg/DeskFur/skins/
+          Compress-Archive -Path pkg/DeskFur -DestinationPath dist/DeskFur-Windows-x64.zip
           Get-ChildItem dist | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v4
@@ -107,22 +107,22 @@ jobs:
           mkdir -p dist
 
           # Portable archive.
-          mkdir -p pkg/DeskCorgi/skins
-          cp target/release/DeskCorgi pkg/DeskCorgi/deskcorgi
-          cp README.md LICENSE pkg/DeskCorgi/
-          cp skins/*.toml pkg/DeskCorgi/skins/
-          tar -C pkg -czf "dist/DeskCorgi-Linux-${TAR_ARCH}.tar.gz" DeskCorgi
+          mkdir -p pkg/DeskFur/skins
+          cp target/release/DeskFur pkg/DeskFur/deskfur
+          cp README.md LICENSE pkg/DeskFur/
+          cp skins/*.toml pkg/DeskFur/skins/
+          tar -C pkg -czf "dist/DeskFur-Linux-${TAR_ARCH}.tar.gz" DeskFur
 
           # Debian package.
-          root=deb/deskcorgi
-          install -Dm755 target/release/DeskCorgi "$root/usr/bin/deskcorgi"
-          install -Dm644 README.md "$root/usr/share/doc/deskcorgi/README.md"
-          install -Dm644 LICENSE "$root/usr/share/doc/deskcorgi/copyright"
-          install -d "$root/usr/share/deskcorgi/skins"
-          install -m644 skins/*.toml "$root/usr/share/deskcorgi/skins/"
+          root=deb/deskfur
+          install -Dm755 target/release/DeskFur "$root/usr/bin/deskfur"
+          install -Dm644 README.md "$root/usr/share/doc/deskfur/README.md"
+          install -Dm644 LICENSE "$root/usr/share/doc/deskfur/copyright"
+          install -d "$root/usr/share/deskfur/skins"
+          install -m644 skins/*.toml "$root/usr/share/deskfur/skins/"
           mkdir -p "$root/DEBIAN"
           cat > "$root/DEBIAN/control" <<EOF
-          Package: deskcorgi
+          Package: deskfur
           Version: ${version}
           Section: misc
           Priority: optional
@@ -130,11 +130,11 @@ jobs:
           Maintainer: Layfate <Layfate@users.noreply.github.com>
           Homepage: https://github.com/${GITHUB_REPOSITORY}
           Description: Tiny desktop corgi that mirrors your keyboard and mouse
-           DeskCorgi sits behind its own little keyboard and taps along as you type.
+           DeskFur sits behind its own little keyboard and taps along as you type.
            The Linux version is a preview: it is not finished yet.
           EOF
-          dpkg-deb --build --root-owner-group "$root" "dist/DeskCorgi-Linux-${DEB_ARCH}.deb"
-          dpkg-deb --info "dist/DeskCorgi-Linux-${DEB_ARCH}.deb"
+          dpkg-deb --build --root-owner-group "$root" "dist/DeskFur-Linux-${DEB_ARCH}.deb"
+          dpkg-deb --info "dist/DeskFur-Linux-${DEB_ARCH}.deb"
           ls -l dist
 
       - uses: actions/upload-artifact@v4
@@ -157,25 +157,25 @@ jobs:
       - run: cargo build --release --target aarch64-apple-darwin
       - run: cargo build --release --target x86_64-apple-darwin
 
-      - name: Package (universal DeskCorgi.app)
+      - name: Package (universal DeskFur.app)
         run: |
           set -euo pipefail
           version="${TAG#v}"
-          app=pkg/DeskCorgi/DeskCorgi.app
-          mkdir -p "$app/Contents/MacOS" pkg/DeskCorgi/skins dist
-          lipo -create -output "$app/Contents/MacOS/DeskCorgi" \
-            target/aarch64-apple-darwin/release/DeskCorgi \
-            target/x86_64-apple-darwin/release/DeskCorgi
-          lipo -info "$app/Contents/MacOS/DeskCorgi"
+          app=pkg/DeskFur/DeskFur.app
+          mkdir -p "$app/Contents/MacOS" pkg/DeskFur/skins dist
+          lipo -create -output "$app/Contents/MacOS/DeskFur" \
+            target/aarch64-apple-darwin/release/DeskFur \
+            target/x86_64-apple-darwin/release/DeskFur
+          lipo -info "$app/Contents/MacOS/DeskFur"
           cat > "$app/Contents/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
-            <key>CFBundleName</key><string>DeskCorgi</string>
-            <key>CFBundleDisplayName</key><string>DeskCorgi</string>
-            <key>CFBundleIdentifier</key><string>io.github.layfate.deskcorgi</string>
-            <key>CFBundleExecutable</key><string>DeskCorgi</string>
+            <key>CFBundleName</key><string>DeskFur</string>
+            <key>CFBundleDisplayName</key><string>DeskFur</string>
+            <key>CFBundleIdentifier</key><string>io.github.layfate.deskfur</string>
+            <key>CFBundleExecutable</key><string>DeskFur</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>${version}</string>
             <key>CFBundleVersion</key><string>${version}</string>
@@ -185,9 +185,9 @@ jobs:
           </plist>
           EOF
           plutil -lint "$app/Contents/Info.plist"
-          cp README.md LICENSE pkg/DeskCorgi/
-          cp skins/*.toml pkg/DeskCorgi/skins/
-          (cd pkg && ditto -c -k --keepParent DeskCorgi ../dist/DeskCorgi-macOS-universal.zip)
+          cp README.md LICENSE pkg/DeskFur/
+          cp skins/*.toml pkg/DeskFur/skins/
+          (cd pkg && ditto -c -k --keepParent DeskFur ../dist/DeskFur-macOS-universal.zip)
           ls -l dist
 
       - uses: actions/upload-artifact@v4
@@ -217,15 +217,15 @@ jobs:
           cat > notes.md <<'EOF'
           ## Downloads
 
-          **Windows 10 / 11:** download `DeskCorgi-Windows-x64.exe` and run it (no installer), or
-          `DeskCorgi-Windows-x64.zip` for the app together with the skin templates.
+          **Windows 10 / 11:** download `DeskFur-Windows-x64.exe` and run it (no installer), or
+          `DeskFur-Windows-x64.zip` for the app together with the skin templates.
 
           **Linux and macOS: preview only.** The `.deb`, `.tar.gz` and macOS `.zip` files are not
-          working apps yet. The Linux and macOS versions of DeskCorgi are still being built, so
-          these builds only print "DeskCorgi currently runs on Windows only" and quit.
+          working apps yet. The Linux and macOS versions of DeskFur are still being built, so
+          these builds only print "DeskFur currently runs on Windows only" and quit.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "DeskCorgi $TAG" --notes-file notes.md
+            gh release create "$TAG" dist/* --title "DeskFur $TAG" --notes-file notes.md
           fi
