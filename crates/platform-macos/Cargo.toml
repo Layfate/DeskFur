@@ -1,0 +1,15 @@
+[package]
+name = "deskfur-macos"
+description = "macOS layer for DeskFur: a borderless floating window, a menu bar icon, a listen-only event tap and Now Playing for Spotify and Music."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+deskfur-core = { path = "../core" }
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-foundation = "0.3.2"

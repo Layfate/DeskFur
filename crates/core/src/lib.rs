@@ -4,6 +4,7 @@
 //! [`pet::Pet::update`] once per frame and draws the result with [`render::Renderer`] into
 //! an RGBA buffer, which it then copies to a transparent window.
 
+pub mod app;
 pub mod art;
 pub mod color;
 pub mod config;

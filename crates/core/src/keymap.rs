@@ -232,32 +232,174 @@ pub fn label_from_set1(make: u16, e0: bool) -> Option<&'static str> {
     })
 }
 
-/// Maps a Linux evdev key code (`KEY_*`) to a mini-keyboard key.
-pub fn key_from_linux(code: u16) -> Option<KeyId> {
-    match code {
+/// The PC/AT "set 1" make code (and E0 flag) of a Linux evdev key code (`KEY_*`). Pause is
+/// returned as the E1 key, `(0x45, true)` with a special case in the callers below.
+fn linux_to_set1(code: u16) -> Option<(u16, bool)> {
+    Some(match code {
         // Codes 1..=88 are identical to set-1 make codes.
-        1..=88 => key_from_set1(code, false),
-        96 => key_from_set1(0x1C, true),  // KEY_KPENTER
-        97 => key_from_set1(0x1D, true),  // KEY_RIGHTCTRL
-        98 => key_from_set1(0x35, true),  // KEY_KPSLASH
-        99 => key_from_set1(0x37, true),  // KEY_SYSRQ
-        100 => key_from_set1(0x38, true), // KEY_RIGHTALT
-        102 => key_from_set1(0x47, true), // KEY_HOME
-        103 => key_from_set1(0x48, true), // KEY_UP
-        104 => key_from_set1(0x49, true), // KEY_PAGEUP
-        105 => key_from_set1(0x4B, true), // KEY_LEFT
-        106 => key_from_set1(0x4D, true), // KEY_RIGHT
-        107 => key_from_set1(0x4F, true), // KEY_END
-        108 => key_from_set1(0x50, true), // KEY_DOWN
-        109 => key_from_set1(0x51, true), // KEY_PAGEDOWN
-        110 => key_from_set1(0x52, true), // KEY_INSERT
-        111 => key_from_set1(0x53, true), // KEY_DELETE
-        119 => Some(key(0, 13)),          // KEY_PAUSE
-        125 => key_from_set1(0x5B, true), // KEY_LEFTMETA
-        126 => key_from_set1(0x5C, true), // KEY_RIGHTMETA
-        127 => key_from_set1(0x5D, true), // KEY_COMPOSE
-        _ => None,
+        1..=88 => (code, false),
+        96 => (0x1C, true),  // KEY_KPENTER
+        97 => (0x1D, true),  // KEY_RIGHTCTRL
+        98 => (0x35, true),  // KEY_KPSLASH
+        99 => (0x37, true),  // KEY_SYSRQ
+        100 => (0x38, true), // KEY_RIGHTALT
+        102 => (0x47, true), // KEY_HOME
+        103 => (0x48, true), // KEY_UP
+        104 => (0x49, true), // KEY_PAGEUP
+        105 => (0x4B, true), // KEY_LEFT
+        106 => (0x4D, true), // KEY_RIGHT
+        107 => (0x4F, true), // KEY_END
+        108 => (0x50, true), // KEY_DOWN
+        109 => (0x51, true), // KEY_PAGEDOWN
+        110 => (0x52, true), // KEY_INSERT
+        111 => (0x53, true), // KEY_DELETE
+        125 => (0x5B, true), // KEY_LEFTMETA
+        126 => (0x5C, true), // KEY_RIGHTMETA
+        127 => (0x5D, true), // KEY_COMPOSE
+        _ => return None,
+    })
+}
+
+const LINUX_KEY_PAUSE: u16 = 119;
+
+/// Maps a Linux evdev key code (`KEY_*`) to a mini-keyboard key. X11 key codes are these
+/// plus 8.
+pub fn key_from_linux(code: u16) -> Option<KeyId> {
+    if code == LINUX_KEY_PAUSE {
+        return Some(key(0, 13));
     }
+    let (make, e0) = linux_to_set1(code)?;
+    key_from_set1(make, e0)
+}
+
+/// The key pop-up label for a Linux evdev key code (US layout, like [`label_from_set1`]).
+pub fn label_from_linux(code: u16) -> Option<&'static str> {
+    if code == LINUX_KEY_PAUSE {
+        return Some("PAUSE");
+    }
+    let (make, e0) = linux_to_set1(code)?;
+    label_from_set1(make, e0)
+}
+
+/// The set-1 make code (and E0 flag) of a macOS virtual key code (`kVK_*`, which follow the
+/// physical position on an ANSI keyboard).
+fn mac_to_set1(code: u16) -> Option<(u16, bool)> {
+    Some(match code {
+        0x00 => (0x1E, false), // A
+        0x01 => (0x1F, false), // S
+        0x02 => (0x20, false), // D
+        0x03 => (0x21, false), // F
+        0x04 => (0x23, false), // H
+        0x05 => (0x22, false), // G
+        0x06 => (0x2C, false), // Z
+        0x07 => (0x2D, false), // X
+        0x08 => (0x2E, false), // C
+        0x09 => (0x2F, false), // V
+        0x0A => (0x56, false), // ISO section key
+        0x0B => (0x30, false), // B
+        0x0C => (0x10, false), // Q
+        0x0D => (0x11, false), // W
+        0x0E => (0x12, false), // E
+        0x0F => (0x13, false), // R
+        0x10 => (0x15, false), // Y
+        0x11 => (0x14, false), // T
+        0x12 => (0x02, false), // 1
+        0x13 => (0x03, false), // 2
+        0x14 => (0x04, false), // 3
+        0x15 => (0x05, false), // 4
+        0x16 => (0x07, false), // 6
+        0x17 => (0x06, false), // 5
+        0x18 => (0x0D, false), // =
+        0x19 => (0x0A, false), // 9
+        0x1A => (0x08, false), // 7
+        0x1B => (0x0C, false), // -
+        0x1C => (0x09, false), // 8
+        0x1D => (0x0B, false), // 0
+        0x1E => (0x1B, false), // ]
+        0x1F => (0x18, false), // O
+        0x20 => (0x16, false), // U
+        0x21 => (0x1A, false), // [
+        0x22 => (0x17, false), // I
+        0x23 => (0x19, false), // P
+        0x24 => (0x1C, false), // Return
+        0x25 => (0x26, false), // L
+        0x26 => (0x24, false), // J
+        0x27 => (0x28, false), // '
+        0x28 => (0x25, false), // K
+        0x29 => (0x27, false), // ;
+        0x2A => (0x2B, false), // backslash
+        0x2B => (0x33, false), // ,
+        0x2C => (0x35, false), // /
+        0x2D => (0x31, false), // N
+        0x2E => (0x32, false), // M
+        0x2F => (0x34, false), // .
+        0x30 => (0x0F, false), // Tab
+        0x31 => (0x39, false), // Space
+        0x32 => (0x29, false), // `
+        0x33 => (0x0E, false), // Delete (Backspace)
+        0x35 => (0x01, false), // Escape
+        0x36 => (0x5C, true),  // right Command
+        0x37 => (0x5B, true),  // left Command
+        0x38 => (0x2A, false), // left Shift
+        0x39 => (0x3A, false), // Caps Lock
+        0x3A => (0x38, false), // left Option
+        0x3B => (0x1D, false), // left Control
+        0x3C => (0x36, false), // right Shift
+        0x3D => (0x38, true),  // right Option
+        0x3E => (0x1D, true),  // right Control
+        0x41 => (0x53, false), // keypad .
+        0x43 => (0x37, false), // keypad *
+        0x45 => (0x4E, false), // keypad +
+        0x47 => (0x45, false), // keypad Clear (Num Lock position)
+        0x4B => (0x35, true),  // keypad /
+        0x4C => (0x1C, true),  // keypad Enter
+        0x4E => (0x4A, false), // keypad -
+        0x52 => (0x52, false), // keypad 0
+        0x53 => (0x4F, false), // keypad 1
+        0x54 => (0x50, false), // keypad 2
+        0x55 => (0x51, false), // keypad 3
+        0x56 => (0x4B, false), // keypad 4
+        0x57 => (0x4C, false), // keypad 5
+        0x58 => (0x4D, false), // keypad 6
+        0x59 => (0x47, false), // keypad 7
+        0x5B => (0x48, false), // keypad 8
+        0x5C => (0x49, false), // keypad 9
+        0x60 => (0x3F, false), // F5
+        0x61 => (0x40, false), // F6
+        0x62 => (0x41, false), // F7
+        0x63 => (0x3D, false), // F3
+        0x64 => (0x42, false), // F8
+        0x65 => (0x43, false), // F9
+        0x67 => (0x57, false), // F11
+        0x6D => (0x44, false), // F10
+        0x6F => (0x58, false), // F12
+        0x72 => (0x52, true),  // Help / Insert
+        0x73 => (0x47, true),  // Home
+        0x74 => (0x49, true),  // Page Up
+        0x75 => (0x53, true),  // Forward Delete
+        0x76 => (0x3E, false), // F4
+        0x77 => (0x4F, true),  // End
+        0x78 => (0x3C, false), // F2
+        0x79 => (0x51, true),  // Page Down
+        0x7A => (0x3B, false), // F1
+        0x7B => (0x4B, true),  // Left
+        0x7C => (0x4D, true),  // Right
+        0x7D => (0x50, true),  // Down
+        0x7E => (0x48, true),  // Up
+        _ => return None,
+    })
+}
+
+/// Maps a macOS virtual key code (`kVK_*`) to a mini-keyboard key.
+pub fn key_from_mac(code: u16) -> Option<KeyId> {
+    let (make, e0) = mac_to_set1(code)?;
+    key_from_set1(make, e0)
+}
+
+/// The key pop-up label for a macOS virtual key code (US layout).
+pub fn label_from_mac(code: u16) -> Option<&'static str> {
+    let (make, e0) = mac_to_set1(code)?;
+    label_from_set1(make, e0)
 }
 
 #[cfg(test)]
@@ -314,6 +456,24 @@ mod tests {
             if let Some(id) = key_from_linux(code) {
                 assert!((id.0 as usize) < KEY_COUNT);
             }
+            if let Some(id) = key_from_mac(code) {
+                assert!((id.0 as usize) < KEY_COUNT);
+            }
         }
+    }
+
+    #[test]
+    fn linux_and_mac_codes_match_set1() {
+        // evdev KEY_A = 30, X11 keycode 38; kVK_ANSI_A = 0x00.
+        assert_eq!(key_from_linux(30), key_from_set1(0x1E, false));
+        assert_eq!(label_from_linux(30), Some("A"));
+        assert_eq!(key_from_mac(0x00), key_from_set1(0x1E, false));
+        assert_eq!(label_from_mac(0x00), Some("A"));
+        // Arrows and modifiers.
+        assert_eq!(key_from_linux(103), key_from_set1(0x48, true));
+        assert_eq!(key_from_mac(0x7E), key_from_set1(0x48, true));
+        assert_eq!(key_from_mac(0x3A), key_from_set1(0x38, false)); // left Option = left Alt
+        assert_eq!(label_from_mac(0x31), label_from_set1(0x39, false)); // Space
+        assert_eq!(label_from_linux(119), Some("PAUSE"));
     }
 }

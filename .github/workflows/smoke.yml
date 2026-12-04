@@ -1,0 +1,123 @@
+name: Smoke test
+
+# Starts the real app on Linux (a virtual X display, with and without a compositor) and on
+# macOS, drives it a little, and uploads screenshots and logs as the "smoke-*" artifacts.
+
+on:
+  push:
+    branches: [main, linux-macos]
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.variant }})
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [compositor, plain]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool imagemagick xcompmgr fonts-dejavu-core
+      - run: cargo build --release
+      - name: Run and drive DeskFur
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euxo pipefail
+          export DESKFUR_DATA_DIR="$RUNNER_TEMP/deskfur"
+          mkdir -p "$DESKFUR_DATA_DIR" shots
+          Xvfb :99 -screen 0 1280x800x24 &
+          sleep 2
+          export DISPLAY=:99
+          if [ "$VARIANT" = compositor ]; then xcompmgr & sleep 1; fi
+          # A light backdrop so transparency and the pet's outline are easy to judge.
+          xsetroot -solid '#a8b99c' || true
+          ./target/release/DeskFur > shots/deskfur-$VARIANT.log 2>&1 &
+          PID=$!
+          sleep 4
+          kill -0 $PID
+          import -window root shots/$VARIANT-1-start.png
+
+          WIN=$(xdotool search --class deskfur | head -1)
+          eval "$(xdotool getwindowgeometry --shell "$WIN")"
+          echo "pet window at $X,$Y size ${WIDTH}x$HEIGHT"
+          # The little keyboard, low in the middle of the window, is always drawn.
+          CX=$((X + WIDTH / 2)); CY=$((Y + HEIGHT * 78 / 100))
+
+          xdotool type --delay 90 "hello deskfur"
+          import -window root shots/$VARIANT-2-typing.png
+
+          xdotool mousemove $CX $CY
+          sleep 0.5
+          xdotool click 3
+          sleep 1
+          import -window root shots/$VARIANT-3-menu.png
+          # Hover the second row (Pet) to open its submenu.
+          xdotool mousemove_relative 40 45
+          sleep 0.8
+          import -window root shots/$VARIANT-4-submenu.png
+          xdotool key Escape
+          sleep 0.3
+          xdotool key Escape
+          sleep 0.5
+
+          # Ctrl+Alt+Shift+D turns full click-through on...
+          xdotool key ctrl+alt+shift+d
+          sleep 2.5
+          cat "$DESKFUR_DATA_DIR/config.toml"
+          grep -q 'full_click_through = true' "$DESKFUR_DATA_DIR/config.toml"
+          # ...and a double-click on the pet turns it off again.
+          xdotool mousemove $CX $CY
+          xdotool click --repeat 2 --delay 120 1
+          sleep 2.5
+          cat "$DESKFUR_DATA_DIR/config.toml"
+          grep -q 'full_click_through = false' "$DESKFUR_DATA_DIR/config.toml"
+
+          # Drag the pet to the left.
+          xdotool mousemove $CX $CY mousedown 1
+          for i in 1 2 3 4 5 6 7 8; do xdotool mousemove_relative -- -40 -10; sleep 0.05; done
+          xdotool mouseup 1
+          sleep 0.8
+          import -window root shots/$VARIANT-5-dragged.png
+
+          kill -0 $PID
+          kill $PID
+          sleep 1
+          cat shots/deskfur-$VARIANT.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-linux-${{ matrix.variant }}
+          path: shots/
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - name: Run DeskFur
+        run: |
+          set -euxo pipefail
+          export DESKFUR_DATA_DIR="$RUNNER_TEMP/deskfur"
+          export DESKFUR_NO_PROMPTS=1
+          mkdir -p "$DESKFUR_DATA_DIR" shots
+          ./target/release/DeskFur > shots/deskfur-macos.log 2>&1 &
+          PID=$!
+          sleep 6
+          kill -0 $PID
+          screencapture -x shots/macos-1-start.png || true
+          sleep 2
+          screencapture -x shots/macos-2-later.png || true
+          kill -0 $PID
+          kill $PID
+          sleep 1
+          cat shots/deskfur-macos.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-macos
+          path: shots/

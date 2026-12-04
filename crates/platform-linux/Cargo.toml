@@ -1,0 +1,13 @@
+[package]
+name = "deskfur-linux"
+description = "Linux layer for DeskFur: an X11 ARGB window (also under XWayland), XInput2 or evdev input, its own menu, tray-free dialogs and MPRIS Now Playing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ab_glyph = "0.2.32"
+deskfur-core = { path = "../core" }
+x11rb = { version = "0.14.0", features = ["xinput", "shape", "randr", "resource_manager"] }
+zbus = { version = "5.12.0", default-features = false, features = ["blocking-api", "async-io"] }

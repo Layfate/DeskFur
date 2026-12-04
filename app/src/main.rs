@@ -1,4 +1,4 @@
-//! DeskFur: a tiny desktop dog that mirrors your keyboard and mouse.
+//! DeskFur: a tiny desktop pet that mirrors your keyboard and mouse.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 #[cfg(windows)]
@@ -6,10 +6,19 @@ fn main() {
     std::process::exit(deskfur_windows::run());
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn main() {
-    // Linux (X11/Wayland) and macOS layers are later milestones (M4–M6 in IMPLEMENTATION_PLAN.md).
+    std::process::exit(deskfur_linux::run());
+}
+
+#[cfg(target_os = "macos")]
+fn main() {
+    std::process::exit(deskfur_macos::run());
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+fn main() {
     let _ = deskfur_core::skin::corgi();
-    eprintln!("DeskFur currently runs on Windows only. Linux and macOS support is on the roadmap.");
+    eprintln!("DeskFur runs on Windows, macOS and Linux.");
     std::process::exit(1);
 }

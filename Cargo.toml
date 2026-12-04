@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/platform-windows", "crates/web", "app"]
+members = ["crates/core", "crates/platform-windows", "crates/platform-linux", "crates/platform-macos", "crates/web", "app"]
 default-members = ["app"]
 
 [workspace.package]

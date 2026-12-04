@@ -16,3 +16,9 @@ deskfur-core = { path = "../crates/core" }
 
 [target.'cfg(windows)'.dependencies]
 deskfur-windows = { path = "../crates/platform-windows" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+deskfur-linux = { path = "../crates/platform-linux" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+deskfur-macos = { path = "../crates/platform-macos" }
