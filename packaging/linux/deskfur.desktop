@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DeskFur
+GenericName=Desktop pet
+Comment=A tiny pet that types along with you
+Exec=deskfur
+Icon=deskfur
+Terminal=false
+Categories=Utility;Amusement;
+Keywords=pet;corgi;cat;keyboard;desktop;
+StartupNotify=false

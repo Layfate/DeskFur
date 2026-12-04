@@ -14,9 +14,7 @@ name: Release
 #   DeskFur-Linux-arm64.tar.gz    portable Linux build (ARM64)
 #   DeskFur-macOS-universal.zip   DeskFur.app for Apple Silicon and Intel
 #
-# Only the Windows version of the app is finished. The Linux and macOS builds start and
-# print that the platform isn't supported yet (M4–M6 in IMPLEMENTATION_PLAN.md); the
-# release notes say so.
+# Linux runs on X11 and on Wayland through XWayland; macOS needs 11 or later.
 
 on:
   push:
@@ -111,6 +109,9 @@ jobs:
           cp target/release/DeskFur pkg/DeskFur/deskfur
           cp README.md LICENSE pkg/DeskFur/
           cp skins/*.toml pkg/DeskFur/skins/
+          cp assets/deskfur.png pkg/DeskFur/deskfur.png
+          cp packaging/linux/deskfur.desktop packaging/linux/install.sh pkg/DeskFur/
+          chmod +x pkg/DeskFur/install.sh
           tar -C pkg -czf "dist/DeskFur-Linux-${TAR_ARCH}.tar.gz" DeskFur
 
           # Debian package.
@@ -120,6 +121,8 @@ jobs:
           install -Dm644 LICENSE "$root/usr/share/doc/deskfur/copyright"
           install -d "$root/usr/share/deskfur/skins"
           install -m644 skins/*.toml "$root/usr/share/deskfur/skins/"
+          install -Dm644 packaging/linux/deskfur.desktop "$root/usr/share/applications/deskfur.desktop"
+          install -Dm644 assets/deskfur.png "$root/usr/share/pixmaps/deskfur.png"
           mkdir -p "$root/DEBIAN"
           cat > "$root/DEBIAN/control" <<EOF
           Package: deskfur
@@ -129,9 +132,11 @@ jobs:
           Architecture: ${DEB_ARCH}
           Maintainer: Layfate <Layfate@users.noreply.github.com>
           Homepage: https://github.com/${GITHUB_REPOSITORY}
-          Description: Tiny desktop corgi that mirrors your keyboard and mouse
-           DeskFur sits behind its own little keyboard and taps along as you type.
-           The Linux version is a preview: it is not finished yet.
+          Recommends: zenity
+          Description: Tiny desktop pet that mirrors your keyboard and mouse
+           DeskFur sits behind its own little keyboard and taps along as you type,
+           follows your cursor, naps when you take a break and wears headphones
+           while music plays. Works on X11, and on Wayland through XWayland.
           EOF
           dpkg-deb --build --root-owner-group "$root" "dist/DeskFur-Linux-${DEB_ARCH}.deb"
           dpkg-deb --info "dist/DeskFur-Linux-${DEB_ARCH}.deb"
@@ -181,10 +186,22 @@ jobs:
             <key>CFBundleVersion</key><string>${version}</string>
             <key>LSMinimumSystemVersion</key><string>11.0</string>
             <key>LSUIElement</key><true/>
+            <key>CFBundleIconFile</key><string>DeskFur</string>
+            <key>NSAppleEventsUsageDescription</key><string>DeskFur asks Spotify and Music what is playing, so your pet can wear its headphones and show the song.</string>
           </dict>
           </plist>
           EOF
           plutil -lint "$app/Contents/Info.plist"
+          # App icon from the logo.
+          mkdir -p DeskFur.iconset "$app/Contents/Resources"
+          for size in 16 32 128 256 512; do
+            sips -z $size $size assets/deskfur.png --out DeskFur.iconset/icon_${size}x${size}.png >/dev/null
+            sips -z $((size * 2)) $((size * 2)) assets/deskfur.png --out DeskFur.iconset/icon_${size}x${size}@2x.png >/dev/null
+          done
+          iconutil -c icns DeskFur.iconset -o "$app/Contents/Resources/DeskFur.icns"
+          # Ad-hoc signature, so macOS can remember the Input Monitoring permission.
+          codesign --force --deep --sign - "$app"
+          codesign --verify --verbose "$app"
           cp README.md LICENSE pkg/DeskFur/
           cp skins/*.toml pkg/DeskFur/skins/
           (cd pkg && ditto -c -k --keepParent DeskFur ../dist/DeskFur-macOS-universal.zip)
@@ -220,9 +237,14 @@ jobs:
           **Windows 10 / 11:** download `DeskFur-Windows-x64.exe` and run it (no installer), or
           `DeskFur-Windows-x64.zip` for the app together with the skin templates.
 
-          **Linux and macOS: preview only.** The `.deb`, `.tar.gz` and macOS `.zip` files are not
-          working apps yet. The Linux and macOS versions of DeskFur are still being built, so
-          these builds only print "DeskFur currently runs on Windows only" and quit.
+          **macOS 11 or later (Apple Silicon and Intel):** download `DeskFur-macOS-universal.zip`,
+          unzip it and move `DeskFur.app` to Applications. The first time, right-click it and choose
+          **Open** (it isn't notarized yet). Allow **Input Monitoring** when asked so your pet can
+          type along. DeskFur lives in the menu bar.
+
+          **Linux (x86_64 and ARM64):** install the `.deb` (Debian, Ubuntu, Mint, Pop!_OS), or unpack
+          the `.tar.gz` and run `./install.sh`. Works on X11, and on Wayland through XWayland; on
+          Wayland, run `sudo usermod -aG input $USER` and log in again so your pet can see your keys.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber

@@ -627,6 +627,9 @@ pub fn run() -> i32 {
     app.core.pet.update(0.0, &FrameInput::default(), &app.core.skin, &deskfur_core::mood_config(&app.core.settings));
     app.present();
     app.panel.orderFrontRegardless();
+    if std::env::var_os("DESKFUR_DEBUG").is_some() {
+        eprintln!("pet window {:.0} {:.0} {:.0} {:.0}", app.pos.0, app.pos.1, wp, hp);
+    }
     app.refresh_status();
     app.ensure_tap();
 
