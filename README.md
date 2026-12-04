@@ -16,6 +16,8 @@
 
 <p>
   <img src="https://img.shields.io/badge/Windows%2010%20%7C%2011-0078D4?style=flat-square&logo=windows11&logoColor=white" height="22" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/macOS%2011%2B-000000?style=flat-square&logo=apple&logoColor=white" height="22" alt="macOS 11 or later">
+  <img src="https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black" height="22" alt="Linux">
   <img src="https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white" height="22" alt="Rust">
   <img src="https://img.shields.io/badge/Exe-~1.5%20MB-555555?style=flat-square" height="22" alt="About 1.5 MB">
   <img src="https://img.shields.io/badge/Network-none-555555?style=flat-square" height="22" alt="No network access">
@@ -33,7 +35,7 @@
 <img src="assets/demo_typing.gif" width="266" alt="A tricolor corgi typing, with the keys popping up, then tilting its head at a few Backspaces"> <img src="assets/demo_mouse.gif" width="266" alt="A blue merle corgi moving its mouse along with the pointer, clicking and waving"> <img src="assets/demo_pet.gif" width="266" alt="A fawn corgi being petted, then doing zoomies"><br>
 <img src="assets/demo_pickup.gif" width="266" alt="A sable corgi picked up by the pointer: its keyboard and mouse drop away while it dangles, then pop back when it is set down"> <img src="assets/demo_nap.gif" width="266" alt="A red corgi yawning, then falling asleep at its keyboard with a few Zzz">
 
-<sub>Native Windows app in Rust (Win32 + Raw Input + tiny-skia) · one small exe · no installer · no network access</sub>
+<sub>Native app in Rust for Windows, macOS and Linux (Win32 / AppKit / X11 + tiny-skia) · one small binary · no network access</sub>
 
 </div>
 
@@ -57,11 +59,12 @@
 
 ## ✨ Highlights
 
-- **Lightweight:** one ~1.5 MB executable with no installer or runtime, using about 14 MB of RAM.
-- **Works in games:** input is read through Raw Input, so your pet keeps reacting while a fullscreen game has focus.
+- **Windows, macOS and Linux:** one shared core, with a native window, menu and input layer on each system.
+- **Lightweight:** one small executable with no runtime (~1.5 MB on Windows), using about 14 MB of RAM.
+- **Works in games:** input is read globally (Raw Input on Windows), so your pet keeps reacting while a fullscreen game has focus.
 - **Vector-drawn:** rendered every frame with tiny-skia, with a 2.5D head that follows your cursor.
 - **Eleven pets, five colours each:** Corgi, Cat and Capybara for free; Hamster, Axolotl, Penguin, Panda, Bunny, Frog, Fox and Koala with Pro.
-- **Now Playing:** headphones, song titles and play/pause/skip for Spotify, Apple Music, YouTube and any other player Windows knows about (Pro).
+- **Now Playing:** headphones, song titles and play/pause/skip for Spotify, Apple Music, YouTube and other players (Pro).
 - **Skinnable:** a skin is a small TOML file of colours, shape values and markings.
 - **Private:** no network access, and key codes are never stored.
 
@@ -92,7 +95,10 @@ The corgi is red and white, with big ears, a stub tail, and short legs with fluf
 - When music plays, your pet slips on headphones, sways and nods along, and a little note floats up now and then.
 - **Music** in the menu shows the current song and has ⏮ Previous, ⏯ Play/Pause and ⏭ Next.
 - **Show song titles** pops up a little speech bubble with the title and artist whenever the song changes, and puts the song in the tray tooltip.
-- Works with Spotify, Apple Music, YouTube and YouTube Music in the browser, VLC and any app that shows up in the Windows media flyout. It reads what Windows already knows: no accounts, no logins and no network.
+- **Windows:** Spotify, Apple Music, YouTube and YouTube Music in the browser, VLC and any app that shows up in the Windows media flyout.
+- **macOS:** Spotify and Apple Music (macOS asks once whether DeskFur may control them).
+- **Linux:** any MPRIS player: Spotify, Firefox and Chrome tabs, VLC, Rhythmbox, Elisa and more.
+- It reads what the system already knows: no accounts, no logins and no network.
 
 ### Keyboard and mouse mirroring
 
@@ -128,22 +134,34 @@ Keys are checked offline with a signature, so activating needs no internet and D
 
 ## 📥 Installation
 
-1. Download **`DeskFur-Windows-x64.exe`** from [Releases](https://github.com/Layfate/DeskFur/releases/latest), or `DeskFur-Windows-x64.zip` for the app together with the skin templates.
-2. Run it. No installation is needed.
-3. Right-click your pet or its tray icon to open the menu: pet, music, size, keyboard theme, behaviour, click-through, position lock, always on top, stream mode and start with Windows.
-4. Drag your pet to move it. Its position is remembered.
+Download from [Releases](https://github.com/Layfate/DeskFur/releases/latest):
 
-Settings are saved in `%APPDATA%\DeskFur\config.toml`.
+| System | File | How |
+| :--- | :--- | :--- |
+| **Windows 10 / 11** | `DeskFur-Windows-x64.exe` | Run it. No installation is needed. (`.zip` = app + skin templates.) |
+| **macOS 11+** (Apple Silicon and Intel) | `DeskFur-macOS-universal.zip` | Unzip, move **DeskFur.app** to Applications, then right-click it → **Open** the first time (it isn't notarized yet). Allow **Input Monitoring** when asked so your pet can see your keys. |
+| **Linux** (x86_64, ARM64) | `.deb` or `.tar.gz` | `sudo apt install ./DeskFur-Linux-amd64.deb`, or unpack the `.tar.gz` and run `./install.sh` (no sudo). |
 
-> [!NOTE]
-> The release also lists Linux and macOS files. Those builds are placeholders for now: they start and say the platform isn't supported yet. See the [roadmap](#-roadmap).
+Then right-click your pet (or click its tray / menu bar icon) to open the menu: pet, music, size, keyboard theme, behaviour, click-through, position lock, always on top, stream mode and start at login. Drag your pet to move it; its position is remembered.
+
+Settings are saved in `%APPDATA%\DeskFur\config.toml` (Windows), `~/Library/Application Support/DeskFur/config.toml` (macOS) or `~/.config/deskfur/config.toml` (Linux).
+
+<details>
+<summary><b>Linux notes: X11, Wayland and dialogs</b></summary>
+<br>
+
+- **X11:** everything works out of the box. Without a compositor the pet still shows, with crisp instead of soft edges.
+- **Wayland** (GNOME, KDE, Sway, Hyprland…): DeskFur runs through XWayland. Wayland keeps keys typed into other apps private, so to let your pet type along, run `sudo usermod -aG input $USER` and log in again. Everything else works without it.
+- Dialogs (messages, the skin file picker) use `zenity` or `kdialog` if one is installed.
+- There is no tray icon on Linux: right-click your pet for the menu, or start DeskFur again to bring the menu up.
+</details>
 
 ## 🎮 Gaming and streaming
 
 | Option | What it does |
 | :--- | :--- |
-| **Click-through** | Toggle with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>. While it is on, double-click your pet to turn it off, or hold <kbd>Alt</kbd> to drag or right-click your pet. Launching `DeskFur.exe` again also turns it off and opens the menu. |
-| **Restart as administrator** | Games running as administrator hide keystrokes from normal apps. Restart DeskFur elevated to see them. |
+| **Click-through** | Toggle with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> (<kbd>⌃</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>D</kbd> on a Mac). While it is on, double-click your pet to turn it off, or hold <kbd>Alt</kbd> / <kbd>⌥ Option</kbd> to drag or right-click your pet. Launching DeskFur again also turns it off and opens the menu. |
+| **Restart as administrator** | Windows only: games running as administrator hide keystrokes from normal apps. Restart DeskFur elevated to see them. |
 | **Stream mode** | Draws your pet on a solid `#00FF00` background for chroma keying in OBS. |
 | **Frame rate** | *Smooth* (default) matches your display's refresh rate while animating and drops to 30 fps when idle. *Balanced* caps at 60 fps and *Power saver* at 30 fps. |
 
@@ -156,6 +174,24 @@ The executable is not code-signed yet. Choose <i>More info → Run anyway</i>, o
 </details>
 
 <details>
+<summary><b>macOS says DeskFur can't be opened.</b></summary>
+<br>
+DeskFur isn't notarized by Apple yet. Right-click <b>DeskFur.app</b> → <b>Open</b> → <b>Open</b>. On macOS 15 and later, open it once, then go to <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.
+</details>
+
+<details>
+<summary><b>My pet doesn't type along on macOS.</b></summary>
+<br>
+Turn DeskFur on in <b>System Settings → Privacy &amp; Security → Input Monitoring</b>, then quit DeskFur from its menu bar icon and open it again.
+</details>
+
+<details>
+<summary><b>My pet doesn't type along on Linux (Wayland).</b></summary>
+<br>
+Run <code>sudo usermod -aG input $USER</code>, then log out and back in. Wayland only lets apps that can read the input devices see keys typed into other windows.
+</details>
+
+<details>
 <summary><b>My pet stops reacting in a game.</b></summary>
 <br>
 The game is likely running as administrator. Use <b>Restart as administrator</b> in the menu.
@@ -164,7 +200,7 @@ The game is likely running as administrator. Use <b>Restart as administrator</b>
 <details>
 <summary><b>The headphones don't come on when music plays.</b></summary>
 <br>
-Check that <b>Music → Headphones when music plays</b> is on, and that the player shows up in the Windows volume flyout (the media controls next to the volume slider). Players that don't report to Windows can't be seen. Now Playing needs Pro.
+Check that <b>Music → Headphones when music plays</b> is on. On Windows, the player must show up in the volume flyout (the media controls next to the volume slider); on macOS it works with Spotify and Apple Music; on Linux with any MPRIS player. Now Playing needs Pro.
 </details>
 
 <details>
@@ -199,12 +235,12 @@ tail_style = "plume" # stub, curl or plume
 
 ## 🔧 Build from source
 
-**Requirements:** stable Rust 1.80 or newer and, on Windows, the MSVC build tools.
+**Requirements:** stable Rust 1.80 or newer and, on Windows, the MSVC build tools. Linux and macOS need nothing else (no system libraries).
 
 ```bash
 git clone https://github.com/Layfate/DeskFur.git
 cd DeskFur
-cargo build --release      # target/release/DeskFur.exe
+cargo build --release      # target/release/DeskFur(.exe)
 cargo test --workspace
 ```
 
@@ -217,6 +253,8 @@ DeskFur/
 ├── crates/
 │   ├── core/               # platform-independent input model, moods, rig, skins and renderer
 │   ├── platform-windows/   # Win32 window, Raw Input, tray icon, menu and Now Playing
+│   ├── platform-macos/     # AppKit panel, menu bar icon, event tap, Spotify/Music Now Playing
+│   ├── platform-linux/     # X11 window (XWayland too), XInput2/evdev, own menu, MPRIS
 │   └── web/                # the core compiled to WebAssembly for the website demo
 ├── art/                    # SVG paths and 2.5D keyframes (art/species/ for the other pets)
 ├── skins/                  # skin templates for every built-in coat
@@ -233,10 +271,10 @@ DeskFur/
 - [x] Five colours for every pet (55 built-in coats)
 - [x] Now Playing: headphones and music controls
 - [x] Release builds with a size check (the exe must stay under 2 MiB)
-- [ ] Linux (X11)
-- [ ] macOS
-- [ ] Linux (Wayland)
-- [ ] Code-signed Windows builds
+- [x] Linux (X11, and Wayland through XWayland)
+- [x] macOS (Apple Silicon and Intel)
+- [ ] Native Wayland window (layer-shell)
+- [ ] Code-signed Windows builds and a notarized macOS app
 
 ## 🤝 Contributing
 
@@ -256,7 +294,7 @@ A longer HD showcase (1920 x 1200, every feature and pet) comes from the same co
 - Key codes are only used to choose a paw and highlight a key for the current frame. They are never stored, logged or transmitted.
 - When **Show typed keys** is on (the default), each key label is displayed for about a second and then discarded. Turn it off before typing passwords on stream or during screen sharing.
 - The only statistic is an in-memory "keys this session" counter, which can be disabled.
-- Now Playing reads the song title, artist and player name from Windows only to show them. Nothing is stored or sent, and it can be turned off in **Music**.
+- Now Playing reads the song title, artist and player name from the system only to show them. Nothing is stored or sent, and it can be turned off in **Music**.
 - Pro keys are verified offline.
 - DeskFur makes no network connections.
 
