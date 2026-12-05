@@ -154,7 +154,8 @@ const SEQS: [Seq; 11] = [
 ];
 
 fn record(seq: &Seq, skin: &Skin) -> Vec<Pose> {
-    let cfg = MoodConfig { sleep_after: 6.0, ..Default::default() };
+    // RGB=1 turns the keyboard's RGB backlight on.
+    let cfg = MoodConfig { sleep_after: 6.0, rgb: std::env::var("RGB").is_ok(), ..Default::default() };
     let mut pet = Pet::new(11);
     (seq.setup)(&mut pet);
     let mut frames = Vec::new();
@@ -175,8 +176,15 @@ fn main() {
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out");
     std::fs::create_dir_all(&out).unwrap();
     let mut renderer = Renderer::new(scale);
-    let opts = RenderOptions { scale, ..Default::default() };
-    for skin in [corgi()] {
+    // THEME=charcoal (or cream, sakura) picks the keyboard.
+    let keyboard = std::env::var("THEME")
+        .ok()
+        .and_then(|t| deskfur_core::config::KeyboardTheme::ALL.into_iter().find(|k| k.name().eq_ignore_ascii_case(&t)))
+        .unwrap_or(deskfur_core::config::KeyboardTheme::Cream);
+    let opts = RenderOptions { scale, keyboard, ..Default::default() };
+    // SKIN=panda (any built-in id) renders that skin instead of the corgi.
+    let skin = std::env::var("SKIN").ok().and_then(|id| deskfur_core::skin::builtin(&id)).unwrap_or_else(corgi);
+    {
         for (sheet_no, chunk) in SEQS.chunks(6).enumerate() {
             let cw = crop.width();
             let ch = crop.height();
@@ -196,7 +204,7 @@ fn main() {
         // Close-ups of the hardest intermediate frames.
         let z = 2.5;
         let mut big = Renderer::new(z);
-        let zopts = RenderOptions { scale: z, ..Default::default() };
+        let zopts = RenderOptions { scale: z, keyboard, ..Default::default() };
         let picks = [(1usize, 4usize), (2, 5), (3, 2), (4, 7), (5, 3), (7, 3)];
         let zc = IntRect::from_xywh((120.0 * z) as i32, (95.0 * z) as i32, (230.0 * z) as u32, (225.0 * z) as u32).unwrap();
         let mut zs = Pixmap::new(zc.width() * 3, zc.height() * 2).unwrap();
@@ -213,7 +221,7 @@ fn main() {
             if v.len() == 6 {
                 let poses = record(&SEQS[v[0] as usize], &skin);
                 let mut r4 = Renderer::new(4.0);
-                let pm = r4.render(&poses[v[1] as usize], &skin, &RenderOptions { scale: 4.0, ..Default::default() });
+                let pm = r4.render(&poses[v[1] as usize], &skin, &RenderOptions { scale: 4.0, keyboard, ..Default::default() });
                 let c = IntRect::from_xywh((v[2] * 4.0) as i32, (v[3] * 4.0) as i32, (v[4] * 4.0) as u32, (v[5] * 4.0) as u32).unwrap();
                 let mut bg = Pixmap::new(c.width(), c.height()).unwrap();
                 bg.fill(Color::from_rgba8(0xE8, 0xEE, 0xF3, 255));

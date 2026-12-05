@@ -41,6 +41,7 @@ const ID_SIZE: u32 = 300;
 const ID_KEYBOARD: u32 = 340;
 const ID_KEY_GLOW: u32 = 350;
 const ID_SHOW_KEYS: u32 = 351;
+const ID_RGB: u32 = 352;
 const ID_CHASE: u32 = 400;
 const ID_ZOOMIES: u32 = 401;
 const ID_SLEEP: u32 = 402;
@@ -591,6 +592,7 @@ impl AppCore {
 
         let mut kb: Vec<M> = KeyboardTheme::ALL.iter().enumerate().map(|(i, k)| M::item(ID_KEYBOARD + i as u32, k.name(), s.keyboard == *k)).collect();
         kb.push(M::Separator);
+        kb.push(M::item(ID_RGB, "RGB lighting", s.rgb_lighting));
         kb.push(M::item(ID_KEY_GLOW, "Rainbow key sweep", s.key_glow));
         kb.push(M::item(ID_SHOW_KEYS, "Show typed keys", s.show_keys));
         menu.push(M::Sub { label: "Keyboard".into(), items: kb });
@@ -700,6 +702,7 @@ impl AppCore {
                 self.mark_dirty();
             }
             ID_KEY_GLOW => self.toggle(|s| &mut s.key_glow),
+            ID_RGB => self.toggle(|s| &mut s.rgb_lighting),
             ID_SHOW_KEYS => self.toggle(|s| &mut s.show_keys),
             ID_CHASE => self.toggle(|s| &mut s.chase),
             ID_ZOOMIES => self.toggle(|s| &mut s.zoomies),

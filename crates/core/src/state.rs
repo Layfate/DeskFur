@@ -37,11 +37,13 @@ pub struct MoodConfig {
     pub yawn: bool,
     /// Tilts its head, puzzled, at a few quick Backspaces.
     pub huh: bool,
+    /// RGB backlight on the keyboard. It fades in and out rather than switching.
+    pub rgb: bool,
 }
 
 impl Default for MoodConfig {
     fn default() -> Self {
-        MoodConfig { chase: true, zoomies: true, sleep: true, sleep_after: crate::config::SLEEP_AFTER_SECS, yawn: true, huh: true }
+        MoodConfig { chase: true, zoomies: true, sleep: true, sleep_after: crate::config::SLEEP_AFTER_SECS, yawn: true, huh: true, rgb: false }
     }
 }
 

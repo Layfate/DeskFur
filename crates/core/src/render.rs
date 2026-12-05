@@ -17,7 +17,7 @@ use crate::config::{EyeColor, KeyboardColors, KeyboardTheme};
 use crate::geom::{clamp01, lerp, pt, smoothstep, Affine, Pt};
 use crate::glyphs;
 use crate::keymap::{all_keys, key_kind, KeyId, KeyKind, KEY_COUNT};
-use crate::limb::{fillets, front_bend, point_in_polygon, skin_limb, solve_elbow, Fillet, LimbShape, Profile};
+use crate::limb::{fillets, front_bend, point_in_polygon, skin_limb, solve_arm, solve_elbow, Fillet, LimbShape, Profile};
 use crate::pet::{ParticleKind, Pose};
 use crate::rig::{HeadXf, Rig, TORSO_H};
 use crate::scene::*;
@@ -539,6 +539,7 @@ fn draw_scene<'a>(
     match (desk, scratch) {
         (Desk::InPlace, _) => {
             draw_mouse(p, pose, &kb);
+            draw_rgb_underglow(p, pose);
             match keyboard {
                 Some(k) => k.blit(p),
                 None => draw_keyboard_base(p, &kb),
@@ -551,6 +552,7 @@ fn draw_scene<'a>(
             let main = std::mem::replace(&mut p.pm, scratch);
             p.ts = base.pre_concat(g);
             draw_mouse(p, pose, &kb);
+            draw_rgb_underglow(p, pose);
             match keyboard {
                 Some(k) => {
                     p.ts = base;
@@ -724,6 +726,9 @@ fn draw_body(p: &mut Painter, skin: &Skin, rig: &Rig, legs: &Legs) {
         p.fill_clipped(&poly(&map_pts(&pts, |q| rig.body.map(q))), pal.belly, Clip::Body);
     }
     draw_custom(p, skin, Space::Body, rig, None);
+    if skin.species.traits().shoulder_band {
+        draw_shoulder_band(p, skin, rig, legs);
+    }
 
     // 3. Legs, back to front: fill, thin contour where in front of the body, then the
     //    fillets that merge the leg's silhouette into the body's.
@@ -731,6 +736,32 @@ fn draw_body(p: &mut Painter, skin: &Skin, rig: &Rig, legs: &Legs) {
         fill_leg(p, legs, leg, skin, None, 0);
         edge_bands(p, leg, skin, None, 0, [&leg.contour[0], &leg.contour[1]]);
         fill_fillets(p, legs, leg, skin, None);
+    }
+}
+
+/// A panda's dark shoulders: the leg colour rises from each front leg over the top of the
+/// shoulder, under the cheeks, so the arm grows out of a rounded dark shoulder rather than a
+/// strap starting under the head. Clipped to the torso; the head covers the top.
+fn draw_shoulder_band(p: &mut Painter, skin: &Skin, rig: &Rig, legs: &Legs) {
+    for side in 0..2 {
+        let s = side_sign(side);
+        let j = rig.shoulder(side);
+        // A rounded cap: wide over the flank, its lower edge sweeping down into the arm.
+        let c = j + pt(s * 12.0, -6.0);
+        let pts: Vec<Pt> = (0..64)
+            .map(|i| {
+                let a = i as f32 / 64.0 * std::f32::consts::TAU;
+                let (sin, cos) = a.sin_cos();
+                // Out over the flank it reaches well down the side; on the chest side its lower
+                // edge is pulled in, so the white chest stays between the arms.
+                let out = smoothstep(-0.6, 0.6, cos * s);
+                let low = smoothstep(-0.4, 0.4, sin);
+                let rx = lerp(lerp(26.0, 15.0, low), 32.0, out);
+                let ry = lerp(34.0, lerp(22.0, 27.0, out), low);
+                c + pt(cos * rx, sin * ry)
+            })
+            .collect();
+        p.fill_shader_clipped(&poly(&pts), legs.fur(skin), skin.palette.legs, Some(Clip::Body));
     }
 }
 
@@ -1594,8 +1625,19 @@ fn hue(h: f32) -> Rgba {
     rgb(soft(r), soft(g), soft(b))
 }
 
-fn kb_base_color(kb: &KeyboardColors, y: f32) -> Rgba {
-    kb.base.lighten(0.08).mix(kb.base, clamp01((y - KB_TL.y) / (KB_BL.y - KB_TL.y)))
+/// The recessed plate the keys sit in, inside the case's bezel.
+fn plate_pts() -> [Pt; 4] {
+    [kb_point(0.02, 0.05), kb_point(0.98, 0.05), kb_point(0.98, 0.955), kb_point(0.02, 0.955)]
+}
+
+fn plate_color(kb: &KeyboardColors) -> Rgba {
+    kb.base.darken(0.13)
+}
+
+/// The light bar along the keyboard's front edge (the side facing the viewer).
+fn light_bar_path() -> Option<Path> {
+    let y = KB_BL.y + KB_FRONT * 0.5 - 1.6;
+    rounded_poly(&[pt(KB_BL.x + 14.0, y - 1.1), pt(KB_BR.x - 14.0, y - 1.1), pt(KB_BR.x - 14.0, y + 1.1), pt(KB_BL.x + 14.0, y + 1.1)], 1.1)
 }
 
 /// Resting cap colour of a key and the colour of its side, by key kind. Coloured keys get a
@@ -1609,12 +1651,23 @@ fn key_colors(kb: &KeyboardColors, id: KeyId) -> (Rgba, Rgba) {
     }
 }
 
+/// One keycap: its side, a slightly darker skirt, and the dished top face inset from it, so
+/// every key reads as a sculpted cap rather than a flat tile.
 fn draw_key(p: &mut Painter, q: &[Pt; 4], kb: &KeyboardColors, color: Rgba, side: Rgba, sink: f32, glow: f32) {
     let edge: Vec<Pt> = q.iter().map(|&v| v + pt(0.0, 1.6)).collect();
     p.fill(&rounded_poly(&edge, 1.8), side);
     let cap: Vec<Pt> = q.iter().map(|&v| v + pt(0.0, sink)).collect();
     let cap_path = rounded_poly(&cap, 1.8);
-    p.fill(&cap_path, color);
+    p.fill(&cap_path, color.darken(0.06));
+    let c = pt((cap[0].x + cap[1].x + cap[2].x + cap[3].x) / 4.0, (cap[0].y + cap[1].y + cap[2].y + cap[3].y) / 4.0);
+    let top: Vec<Pt> = cap
+        .iter()
+        .map(|&v| {
+            let d = v - c;
+            v - pt(d.x.signum() * 1.05, d.y.signum() * 0.75) + pt(0.0, -0.35)
+        })
+        .collect();
+    p.fill(&rounded_poly(&top, 1.4), color.lighten(0.04));
     if glow > 0.02 {
         p.stroke(&cap_path, kb.lit.fade(0.55 * glow), 2.4);
     }
@@ -1623,19 +1676,131 @@ fn draw_key(p: &mut Painter, q: &[Pt; 4], kb: &KeyboardColors, color: Rgba, side
 /// Keyboard body and every key at rest.
 fn draw_keyboard_base(p: &mut Painter, kb: &KeyboardColors) {
     let front = rounded_poly(&[KB_BL + pt(0.0, -6.0), KB_BR + pt(0.0, -6.0), KB_BR + pt(-2.0, KB_FRONT), KB_BL + pt(2.0, KB_FRONT)], 5.0);
-    p.fill(&front, kb.front);
+    p.fill_shader(&front, linear(pt(0.0, KB_BL.y - 2.0), pt(0.0, KB_BL.y + KB_FRONT), kb.front.lighten(0.06), kb.front.darken(0.08)), kb.front);
     p.stroke(&front, kb.outline, 2.0);
+    // The unlit light bar: a frosted strip along the front.
+    p.fill(&light_bar_path(), kb.front.darken(0.14));
     let top = rounded_poly(&[KB_TL, KB_TR, KB_BR, KB_BL], 6.0);
     p.fill_shader(&top, linear(KB_TL, KB_BL, kb.base.lighten(0.08), kb.base), kb.base);
+    // A soft highlight just inside the rim, so the case has a bevelled edge.
+    let rim = [KB_TL + pt(2.2, 1.6), KB_TR + pt(-2.2, 1.6), KB_BR + pt(-2.6, -1.6), KB_BL + pt(2.6, -1.6)];
+    p.stroke(&rounded_poly(&rim, 4.5), kb.base.lighten(0.3).fade(0.7), 1.1);
     p.stroke(&top, kb.outline, 2.0);
+    // The recessed plate, with a shadow along its top lip.
+    let plate = plate_pts();
+    let plate_path = rounded_poly(&plate, 3.2);
+    p.fill(&plate_path, plate_color(kb));
+    p.stroke(&polyline(&[plate[0] + pt(2.0, 0.6), plate[1] + pt(-2.0, 0.6)]), plate_color(kb).darken(0.12), 1.0);
+    p.stroke(&plate_path, kb.outline.fade(0.35), 0.9);
     for id in all_keys() {
         let (cap, side) = key_colors(kb, id);
         draw_key(p, &key_quad(id), kb, cap, side, 0.0, 0.0);
     }
 }
 
+/// A saturated LED colour for hue `h` (0..1, wraps).
+fn led(h: f32) -> Rgba {
+    let h = h.rem_euclid(1.0) * 6.0;
+    let x = 1.0 - ((h % 2.0) - 1.0).abs();
+    let (r, g, b) = match h as u32 {
+        0 => (1.0, x, 0.0),
+        1 => (x, 1.0, 0.0),
+        2 => (0.0, 1.0, x),
+        3 => (0.0, x, 1.0),
+        4 => (x, 0.0, 1.0),
+        _ => (1.0, 0.0, x),
+    };
+    let c = |v: f32| (40.0 + 215.0 * v) as u8;
+    rgb(c(r), c(g), c(b))
+}
+
+/// Where a point sits in the RGB wave: mostly left to right, tilted a little front to back.
+fn rgb_pos(q: Pt) -> f32 {
+    (q.x - KB_BL.x) / (KB_BR.x - KB_BL.x) + (q.y - KB_TL.y) / (KB_BL.y - KB_TL.y) * 0.18
+}
+
+/// A rainbow gradient that matches [`rgb_pos`] everywhere, flowed by `phase`, at `alpha`.
+fn rgb_shader(phase: f32, alpha: f32) -> Option<Shader<'static>> {
+    let gx = 1.0 / (KB_BR.x - KB_BL.x);
+    let gy = 0.18 / (KB_BL.y - KB_TL.y);
+    let g2 = gx * gx + gy * gy;
+    let a = pt(KB_BL.x, KB_TL.y);
+    let b = a + pt(gx / g2, gy / g2);
+    const N: usize = 12;
+    let stops = (0..=N)
+        .map(|i| {
+            let t = i as f32 / N as f32;
+            GradientStop::new(t, led(t - phase).fade(alpha).to_skia())
+        })
+        .collect();
+    LinearGradient::new(Point::from_xy(a.x, a.y), Point::from_xy(b.x, b.y), stops, SpreadMode::Repeat, Transform::identity())
+}
+
+/// RGB underglow: coloured light spilling onto the desk around the keyboard's front and sides.
+/// Drawn under the keyboard.
+fn draw_rgb_underglow(p: &mut Painter, pose: &Pose) {
+    let level = clamp01(pose.rgb);
+    if level < 0.004 {
+        return;
+    }
+    for (grow, alpha) in [(9.0, 0.07), (6.0, 0.1), (3.5, 0.14)] {
+        let pts = [
+            pt(KB_TL.x - grow * 0.6, KB_TL.y + 22.0),
+            pt(KB_TR.x + grow * 0.6, KB_TL.y + 22.0),
+            KB_BR + pt(grow, KB_FRONT + grow * 0.7),
+            KB_BL + pt(-grow, KB_FRONT + grow * 0.7),
+        ];
+        p.fill_shader(&rounded_poly(&pts, 6.0 + grow), rgb_shader(pose.rgb_phase, alpha * level), rgba(0, 0, 0, 0));
+    }
+}
+
+/// RGB backlight over the cached keyboard: the plate glows in a flowing rainbow (seen in the
+/// gaps between keys), light bleeds out under every keycap, the caps take a tint of the colour
+/// beneath them and the front light bar lights up.
+fn draw_rgb_keys(p: &mut Painter, pose: &Pose, kb: &KeyboardColors) {
+    let level = clamp01(pose.rgb);
+    let phase = pose.rgb_phase;
+    let plate = rounded_poly(&plate_pts(), 3.2);
+    p.fill(&plate, plate_color(kb).mix(rgb(0x14, 0x12, 0x1C), 0.6 * level));
+    p.fill_shader(&plate, rgb_shader(phase, 0.85 * level), plate_color(kb));
+    p.fill_shader(&light_bar_path(), rgb_shader(phase, level), kb.front);
+    let width = KB_TR.x - KB_TL.x;
+    let height = KB_BL.y - KB_TL.y;
+    for id in all_keys() {
+        let i = id.0 as usize;
+        if i >= KEY_COUNT {
+            continue;
+        }
+        let q = key_quad(id);
+        let c = key_center(id);
+        let light = led(rgb_pos(c) - phase);
+        let (mut cap, side) = key_colors(kb, id);
+        // Dark caps take more of the light than pale ones, so both themes glow.
+        let luma = (cap.r as f32 * 0.3 + cap.g as f32 * 0.59 + cap.b as f32 * 0.11) / 255.0;
+        cap = cap.mix(light, (0.55 - 0.25 * luma) * level);
+        let side = side.mix(light, 0.8 * level);
+        if pose.marquee_boost > 0.0 {
+            let pos = (c.x - KB_TL.x) / width * 0.75 + (c.y - KB_TL.y) / height * 0.25;
+            let d = (pose.marquee - pos).rem_euclid(1.0);
+            let comet = (-d * 6.0).exp() * (0.55 + 0.45 * pose.marquee_boost);
+            cap = cap.mix(light.lighten(0.5), 0.35 * comet * level);
+        }
+        let glow = clamp01(pose.key_glow[i]);
+        // A pressed key flashes bright in its own colour.
+        cap = cap.mix(light.lighten(0.55), glow * 0.9);
+        let down = pose.key_down[i];
+        // Light leaking out from under the cap.
+        let halo: Vec<Pt> = q.iter().map(|&v| v + (v - c).normalized() * 0.9 + pt(0.0, 1.0)).collect();
+        p.fill(&rounded_poly(&halo, 2.2), light.lighten(0.25).fade(0.55 * level));
+        draw_key(p, &q, kb, cap, side, if down { 1.2 } else { 0.0 }, 0.0);
+    }
+}
+
 /// Redraws only the keys that differ from the cached keyboard (lit, pressed, or the sweep).
 fn draw_key_overlay(p: &mut Painter, pose: &Pose, kb: &KeyboardColors, sweep: bool) {
+    if clamp01(pose.rgb) >= 0.004 {
+        return draw_rgb_keys(p, pose, kb);
+    }
     let width = KB_TR.x - KB_TL.x;
     let height = KB_BL.y - KB_TL.y;
     for id in all_keys() {
@@ -1660,8 +1825,9 @@ fn draw_key_overlay(p: &mut Painter, pose: &Pose, kb: &KeyboardColors, sweep: bo
         color = color.mix(kb.lit, glow);
         if down {
             // Hide the resting cap so the key looks pushed in.
-            let c = key_center(id);
-            p.fill(&rounded_poly(&q, 1.8), kb_base_color(kb, c.y));
+            let e: Vec<Pt> = q.iter().map(|&v| v + pt(0.0, 1.6)).collect();
+            p.fill(&rounded_poly(&q, 1.8), plate_color(kb));
+            p.fill(&rounded_poly(&e, 1.8), plate_color(kb));
         }
         draw_key(p, &q, kb, color, side, if down { 1.2 } else { 0.0 }, glow);
     }
@@ -1735,8 +1901,8 @@ impl Legs {
         let leg = Profile { outer: [16.0, 14.0, 12.0, 11.0, 10.5], inner: [12.0, 11.0, 10.0, 10.0, 9.5], root: 15.0 };
         let (upper, lower) = rig.arm_bones();
         let (thigh, shin) = rig.leg_bones();
-        // Shoulder-to-paw distance at rest (the bones are 2% longer than it).
-        let rest_span = (upper + lower) / 1.02;
+        // Shoulder-to-paw distance at rest (each bone is `ARM_BONE` of it).
+        let rest_span = (upper + lower) / (2.0 * crate::rig::ARM_BONE);
 
         let mut items = Vec::with_capacity(4);
         let mut hind = [None, None];
@@ -1758,7 +1924,7 @@ impl Legs {
             let s = side_sign(side);
             let paw = pose.paws[side].pos + pt(0.0, pose.paws[side].press * 1.8);
             let joint = rig.shoulder(side);
-            let elbow = if pose.elbows[side].is_finite() { pose.elbows[side] } else { solve_elbow(joint, paw, upper, lower, front_bend(s)) };
+            let elbow = if pose.elbows[side].is_finite() { pose.elbows[side] } else { solve_arm(joint, paw, upper, lower, front_bend(s)) };
             let shape = skin_limb(rig.arm_root(side), joint, elbow, paw, &arm);
             // The sock keeps its size in canvas units, so the white fur doesn't creep up the
             // arm (over the orange) when the leg reaches out for the mouse.

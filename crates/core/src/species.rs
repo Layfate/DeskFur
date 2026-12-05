@@ -110,6 +110,9 @@ pub struct Traits {
     pub accessory: Option<Accessory>,
     /// Headphone and website accent colour.
     pub accent: Rgba,
+    /// The leg colour runs up over the shoulders (a panda's black shoulder band), so the
+    /// front legs grow out of dark shoulders instead of starting under the head.
+    pub shoulder_band: bool,
 }
 
 const BASE: Traits = Traits {
@@ -126,6 +129,7 @@ const BASE: Traits = Traits {
     whiskers: Whiskers::Dots,
     accessory: None,
     accent: rgb(0xEB, 0xA6, 0x6B),
+    shoulder_band: false,
 };
 
 impl Species {
@@ -237,6 +241,7 @@ impl Species {
                 mouth: Mouth::Cat,
                 whiskers: Whiskers::None,
                 accent: rgb(0x8C, 0xC0, 0x84),
+                shoulder_band: true,
                 ..BASE
             },
             Species::Bunny => Traits {
