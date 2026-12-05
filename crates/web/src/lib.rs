@@ -116,6 +116,12 @@ pub extern "C" fn df_set_keyboard(h: u32, i: u32) {
     with(h, |s| s.opts.keyboard = KeyboardTheme::ALL.get(i as usize).copied().unwrap_or(KeyboardTheme::Cream));
 }
 
+/// Turns the keyboard's RGB lighting on (1) or off (0). It fades rather than switching.
+#[no_mangle]
+pub extern "C" fn df_set_rgb(h: u32, on: u32) {
+    with(h, |s| s.cfg.rgb = on != 0);
+}
+
 /// Naps after `seconds` without input (0 = never).
 #[no_mangle]
 pub extern "C" fn df_set_nap(h: u32, seconds: f32) {
