@@ -102,10 +102,11 @@ The corgi is red and white, with big ears, a stub tail, and short legs with fluf
 
 ### Keyboard and mouse mirroring
 
-- Your pet's paws tap the matching keys on its own (mirrored) keyboard.
+- Your pet's paws tap the matching keys on its own (mirrored) keyboard. Its arms have real bones: an upper arm and a forearm that bend at the elbow, and it leans in to reach far keys or the mouse instead of stretching.
 - Each key you press can pop up as a small keycap with its label. This can be turned off.
 - One paw follows your mouse, and its buttons light up when you click.
-- Three keyboard themes, **Cream**, **Charcoal** and **Sakura**, plus an optional rainbow key sweep.
+- Three keyboard themes, **Cream**, **Charcoal** and **Sakura**, with sculpted keycaps in a recessed plate.
+- **RGB lighting** (Keyboard → RGB lighting): a rainbow flows across the keys, glows between them, lights the front light bar and spills onto the desk. It fades smoothly on and off, flashes the keys you press, and dims to a slow breathing glow while your pet naps. There is also an optional rainbow key sweep.
 
 ### Reactions
 
@@ -273,6 +274,7 @@ DeskFur/
 - [x] Release builds with a size check (the exe must stay under 2 MiB)
 - [x] Linux (X11, and Wayland through XWayland)
 - [x] macOS (Apple Silicon and Intel)
+- [x] Boned arms with elbows, and an RGB keyboard backlight (0.6.0)
 - [ ] Native Wayland window (layer-shell)
 - [ ] Code-signed Windows builds and a notarized macOS app
 

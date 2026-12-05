@@ -1,12 +1,15 @@
 //! Limb skeleton and skinning.
 //!
-//! A leg is a two-bone chain (joint → elbow → wrist) solved with inverse kinematics. Its
-//! drawn shape is generated from that skeleton every frame: a smooth curve through the three
-//! joints, offset on each side by an anatomical width profile (deltoid bulge on the outer side,
-//! armpit on the inner side, tapering to the wrist). A curved *root* continues from the joint
-//! deep into the body, so the limb never has a top end that could show. Widths never depend
-//! on how far the limb is stretched, so thickness stays constant in every pose. Where an edge
-//! leaves the body outline, a [`Fillet`] rounds the corner so the two silhouettes merge.
+//! A leg is a two-bone chain (joint → elbow → wrist) solved with inverse kinematics. The
+//! bones are rigid: an upper arm and a forearm of fixed length meeting at a real elbow, so a
+//! leg bends at its joint instead of curving like a noodle. Its drawn shape is generated from
+//! that skeleton every frame: two straight bones joined by a small rounded elbow, offset on
+//! each side by an anatomical width profile (deltoid bulge on the outer side, armpit on the
+//! inner side, tapering to the wrist). On the inside of the bend the two edges meet in a
+//! crease, the way a bent arm folds. A curved *root* continues from the joint deep into the
+//! body, so the limb never has a top end that could show. Widths never depend on how far the
+//! limb is stretched, so thickness stays constant in every pose. Where an edge leaves the body
+//! outline, a [`Fillet`] rounds the corner so the two silhouettes merge.
 
 use crate::geom::{lerp, pt, smoothstep, Pt};
 
@@ -36,6 +39,41 @@ pub fn solve_elbow(joint: Pt, wrist: Pt, upper: f32, lower: f32, prefer: Pt) -> 
         elbow = joint + dir * (dist * upper / reach);
     }
     elbow
+}
+
+/// How far a front leg may straighten before its bones give: a sliver of bend always stays,
+/// so the elbow never vanishes into a straight line.
+pub const ARM_MAX_EXTENSION: f32 = 0.97;
+
+/// Places the elbow of a front leg with rigid bones that bend in 3D. The paw and shoulder lie
+/// in the picture plane; the elbow folds along `prefer` (x: towards the viewer's right, y:
+/// down, z: towards the viewer), and is returned projected onto the canvas. Bending partly
+/// towards the viewer keeps a relaxed arm from sticking its elbow far out to the side, while
+/// the bones keep their length: reaching further straightens the arm.
+///
+/// A target beyond [`ARM_MAX_EXTENSION`] of the reach scales both bones by the same factor
+/// (the paw still lands on its key), keeping that last bit of bend, so the arm reads as two
+/// bones and an elbow in every pose.
+pub fn solve_arm(joint: Pt, wrist: Pt, upper: f32, lower: f32, prefer: [f32; 3]) -> Pt {
+    let d = wrist - joint;
+    let dist = d.len();
+    let reach = upper + lower;
+    let k = (dist / (ARM_MAX_EXTENSION * reach)).max(1.0);
+    let (upper, lower) = (upper * k, lower * k);
+    let dir = if dist > 1e-3 { [d.x / dist, d.y / dist, 0.0] } else { [0.0, 1.0, 0.0] };
+    // Bend direction: `prefer` with its component along the arm removed.
+    let along = prefer[0] * dir[0] + prefer[1] * dir[1] + prefer[2] * dir[2];
+    let mut b = [prefer[0] - along * dir[0], prefer[1] - along * dir[1], prefer[2] - along * dir[2]];
+    let bl = (b[0] * b[0] + b[1] * b[1] + b[2] * b[2]).sqrt();
+    if bl < 1e-4 {
+        b = [0.0, 0.0, 1.0];
+    } else {
+        b = [b[0] / bl, b[1] / bl, b[2] / bl];
+    }
+    let dist_c = dist.clamp((upper - lower).abs() + 1e-3, upper + lower - 1e-3);
+    let cos_a = ((upper * upper + dist_c * dist_c - lower * lower) / (2.0 * upper * dist_c)).clamp(-1.0, 1.0);
+    let (sin_a, cos_a) = (cos_a.acos().sin(), cos_a);
+    joint + pt(dir[0], dir[1]) * (upper * cos_a) + pt(b[0], b[1]) * (upper * sin_a)
 }
 
 /// Width profile of a limb, as half-widths at u = 0 (joint), 0.25, 0.5 (elbow), 0.75, 1 (wrist).
@@ -87,34 +125,43 @@ fn quad(p0: Pt, p1: Pt, p2: Pt, t: f32) -> Pt {
     p0 * (u * u) + p1 * (2.0 * u * t) + p2 * (t * t)
 }
 
+/// How much the elbow is rounded, as a fraction of the limb's widest inner half-width. The
+/// outer edge turns around the elbow on a curve; the inner edge folds into a crease.
+const ELBOW_ROUND: f32 = 0.55;
+
 /// Builds the limb outline. `root` is a point deep inside the body the limb grows out of.
 pub fn skin_limb(root: Pt, joint: Pt, elbow: Pt, wrist: Pt, profile: &Profile) -> LimbShape {
-    // The arm curve passes exactly through the elbow at its midpoint. Very tight folds are
-    // relaxed so the inner edge can never loop over itself.
-    let mid = joint.lerp(wrist, 0.5);
-    let span = (wrist - joint).len().max(1.0);
-    let mut bulge = elbow - mid;
-    // A parabola with this bulge has a tightest radius of span²/(8·bulge); keep it wider than
-    // the inner half-width so the inner edge never folds back on itself.
+    // Centre line: the upper bone, a small rounded elbow, then the forearm.
+    let a = elbow - joint;
+    let b = wrist - elbow;
+    let (la, lb) = (a.len(), b.len());
     let widest_inner = profile.inner.iter().cloned().fold(0.0f32, f32::max).max(1.0);
-    let max_bulge = (0.42 * span).min(span * span / (8.0 * 1.25 * widest_inner));
-    if bulge.len() > max_bulge {
-        bulge = bulge.normalized() * max_bulge;
+    let cut = (ELBOW_ROUND * widest_inner).min(0.42 * la).min(0.42 * lb);
+    let corner_in = elbow - a.normalized() * cut;
+    let corner_out = elbow + b.normalized() * cut;
+    let mut dense: Vec<Pt> = Vec::with_capacity(64);
+    const DENSE: usize = 20;
+    for i in 0..DENSE {
+        dense.push(joint.lerp(corner_in, i as f32 / DENSE as f32));
     }
-    let ctrl = mid + bulge * 2.0;
+    for i in 0..DENSE {
+        dense.push(quad(corner_in, elbow, corner_out, i as f32 / DENSE as f32));
+    }
+    for i in 0..=DENSE {
+        dense.push(corner_out.lerp(wrist, i as f32 / DENSE as f32));
+    }
+    let limb = resample(&dense, LIMB_SAMPLES + 1);
 
     let mut center = Vec::with_capacity(ROOT_SAMPLES + LIMB_SAMPLES + 1);
-    // Root: a cubic from deep inside the body that arrives at the joint along the arm's tangent.
-    let tangent = (ctrl - joint).normalized();
+    // Root: a cubic from deep inside the body that arrives at the joint along the upper bone.
+    let tangent = if la > 1e-3 { a * (1.0 / la) } else { (wrist - joint).normalized() };
     let root_len = (joint - root).len();
     let r1 = root + (joint - root) * 0.35;
     let r2 = joint - tangent * (root_len * 0.3);
     for i in 0..ROOT_SAMPLES {
         center.push(cubic(root, r1, r2, joint, i as f32 / ROOT_SAMPLES as f32));
     }
-    for i in 0..=LIMB_SAMPLES {
-        center.push(quad(joint, ctrl, wrist, i as f32 / LIMB_SAMPLES as f32));
-    }
+    center.extend_from_slice(&limb);
 
     // Arc-length parameter: 0 at the joint, 1 at the wrist.
     let mut acc = vec![0.0f32; center.len()];
@@ -125,14 +172,15 @@ pub fn skin_limb(root: Pt, joint: Pt, elbow: Pt, wrist: Pt, profile: &Profile) -
     let arm_len = (acc[center.len() - 1] - at_joint).max(1e-3);
     let u: Vec<f32> = acc.iter().map(|&a| (a - at_joint) / arm_len).collect();
     let u_root = u[0].min(-1e-3);
+    // Where the elbow falls along the arm. The width profile keys its middle sample to it, so
+    // the elbow sits at the elbow whatever the two bones' foreshortened lengths are.
+    let u_elbow = (la / (la + lb).max(1e-3)).clamp(0.2, 0.8);
+    let profile_u = |u: f32| if u < u_elbow { 0.5 * u / u_elbow } else { 0.5 + 0.5 * (u - u_elbow) / (1.0 - u_elbow) };
 
-    // Which side of the curve the elbow is on: that side is "outer".
-    let n_mid = {
-        let a = center[ROOT_SAMPLES + LIMB_SAMPLES / 2 - 1];
-        let b = center[ROOT_SAMPLES + LIMB_SAMPLES / 2 + 1];
-        (b - a).normalized().perp()
-    };
-    let outer_sign = if (bulge.x * n_mid.x + bulge.y * n_mid.y) >= 0.0 { 1.0 } else { -1.0 };
+    // Which side the elbow bends towards: that side is "outer".
+    let bend = (elbow - joint.lerp(wrist, 0.5)).normalized();
+    let n_mid = (wrist - joint).normalized().perp();
+    let outer_sign = if bend.len() < 0.5 || (bend.x * n_mid.x + bend.y * n_mid.y) >= 0.0 { 1.0 } else { -1.0 };
 
     let n = center.len();
     let mut outer = Vec::with_capacity(n);
@@ -142,7 +190,8 @@ pub fn skin_limb(root: Pt, joint: Pt, elbow: Pt, wrist: Pt, profile: &Profile) -
         let b = center[(i + 1).min(n - 1)];
         let normal = (b - a).normalized().perp() * outer_sign;
         let (ho, hi) = if u[i] >= 0.0 {
-            (Profile::sample(&profile.outer, u[i]), Profile::sample(&profile.inner, u[i]))
+            let pu = profile_u(u[i]);
+            (Profile::sample(&profile.outer, pu), Profile::sample(&profile.inner, pu))
         } else {
             // Inside the root, widen smoothly towards the root half-width.
             let k = smoothstep(0.0, 1.0, u[i] / u_root);
@@ -151,7 +200,60 @@ pub fn skin_limb(root: Pt, joint: Pt, elbow: Pt, wrist: Pt, profile: &Profile) -
         outer.push(center[i] + normal * ho);
         inner.push(center[i] - normal * hi);
     }
-    LimbShape { center, u, outer, inner, joint, elbow: mid + bulge, wrist }
+    // On the inside of a bend the offset edge overlaps itself; fold that loop into a crease.
+    let from = ROOT_SAMPLES.saturating_sub(1);
+    crease(&mut inner, from);
+    crease(&mut outer, from);
+    LimbShape { center, u, outer, inner, joint, elbow, wrist }
+}
+
+/// Resamples a polyline into `n` points evenly spaced along its length.
+fn resample(pts: &[Pt], n: usize) -> Vec<Pt> {
+    let mut acc = vec![0.0f32; pts.len()];
+    for i in 1..pts.len() {
+        acc[i] = acc[i - 1] + (pts[i] - pts[i - 1]).len();
+    }
+    let total = acc[pts.len() - 1];
+    let mut out = Vec::with_capacity(n);
+    let mut j = 1;
+    for k in 0..n {
+        let target = total * k as f32 / (n - 1) as f32;
+        while j < pts.len() - 1 && acc[j] < target {
+            j += 1;
+        }
+        let (a0, a1) = (acc[j - 1], acc[j]);
+        let t = if a1 > a0 { ((target - a0) / (a1 - a0)).clamp(0.0, 1.0) } else { 0.0 };
+        out.push(pts[j - 1].lerp(pts[j], t));
+    }
+    if let (Some(last), Some(&end)) = (out.last_mut(), pts.last()) {
+        *last = end;
+    }
+    out
+}
+
+/// Removes loops from an edge (from index `from` on): where the edge crosses itself, every
+/// point of the loop moves onto the crossing, which leaves a clean crease. The number of
+/// points stays the same, so the edge still pairs up with the centre line point for point.
+fn crease(edge: &mut [Pt], from: usize) {
+    let n = edge.len();
+    let mut i = from;
+    while i + 3 < n {
+        let mut hit = None;
+        for j in (i + 2..n - 1).rev() {
+            if let Some(t) = seg_hit(edge[i], edge[i + 1], edge[j], edge[j + 1]) {
+                hit = Some((j, edge[i].lerp(edge[i + 1], t)));
+                break;
+            }
+        }
+        if let Some((j, x)) = hit {
+            for q in &mut edge[i + 1..=j] {
+                *q = x;
+            }
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
 }
 
 impl LimbShape {
@@ -309,10 +411,11 @@ pub fn fillets(shape: &LimbShape, body: &[Pt], radius: f32, max_y: f32) -> Vec<F
     out
 }
 
-/// Default bend preference for a front leg on side `s` (-1 viewer-left, +1 viewer-right):
-/// elbows point outward and a little down.
-pub fn front_bend(s: f32) -> Pt {
-    pt(s, 0.35)
+/// Default bend preference for a front leg on side `s` (-1 viewer-left, +1 viewer-right), for
+/// [`solve_arm`]: the elbow folds mostly towards the viewer and a little outward and down,
+/// like an arm resting its paws on a keyboard.
+pub fn front_bend(s: f32) -> [f32; 3] {
+    [s * 0.45, 0.3, 0.9]
 }
 
 #[cfg(test)]
@@ -362,6 +465,25 @@ mod tests {
                 assert!((shape.inner[i] - shape.inner[i - 1]).len() < 12.0, "gap at {i}");
             }
             assert!(shape.u[0] < 0.0 && (shape.u[last] - 1.0).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn arm_bones_stay_rigid_and_the_elbow_never_straightens_out() {
+        let j = pt(0.0, 0.0);
+        for wrist in [pt(10.0, 60.0), pt(-40.0, 70.0), pt(30.0, 79.0), pt(-90.0, 90.0)] {
+            let e = solve_arm(j, wrist, 42.0, 42.0, front_bend(-1.0));
+            // Projected bones can only look shorter than the bones (or, past full reach, a
+            // little longer by the same factor for both).
+            let k = ((wrist - j).len() / (ARM_MAX_EXTENSION * 84.0)).max(1.0);
+            assert!((e - j).len() <= 42.0 * k + 0.01, "{wrist:?}");
+            assert!((wrist - e).len() <= 42.0 * k + 0.01, "{wrist:?}");
+            // Some bend always shows.
+            let line = wrist.normalized();
+            let off = e.x * line.y - e.y * line.x;
+            assert!(off.abs() > 1.0, "{wrist:?}: {off}");
+            // A front leg's elbow points outward (viewer's left for side -1).
+            assert!(off > 0.0 || e.x < wrist.x * 0.5, "{wrist:?}: {e:?}");
         }
     }
 

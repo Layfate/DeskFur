@@ -173,6 +173,10 @@ pub struct Pose {
     pub key_down: [bool; KEY_COUNT],
     pub marquee: f32,
     pub marquee_boost: f32,
+    /// RGB backlight brightness (0 = off; fades in and out, dims and breathes during a nap)
+    /// and where its rainbow has flowed to (0..1, wraps).
+    pub rgb: f32,
+    pub rgb_phase: f32,
     pub particles: Vec<Particle>,
     pub key_popups: Vec<KeyPopup>,
     /// The desk (keyboard, mouse and pad). Picked up, the dog drops it: it falls away and
@@ -225,6 +229,8 @@ impl Pose {
             key_down: [false; KEY_COUNT],
             marquee: 0.0,
             marquee_boost: 0.0,
+            rgb: 0.0,
+            rgb_phase: 0.0,
             particles: Vec::new(),
             key_popups: Vec::new(),
             desk_shift: 0.0,
@@ -307,6 +313,13 @@ fn yawn_curve(u: f32) -> f32 {
 const MOUSE_RAW_GAIN: f32 = 0.025;
 /// Where the paw holds the mouse, relative to the mouse's centre.
 const MOUSE_GRIP: Pt = pt(2.0, -10.0);
+/// Share of an arm's full reach it covers without the body leaning in.
+const REACH_COMFORT: f32 = 0.86;
+/// Furthest the body leans sideways, and dips, to bring a shoulder closer to a far target.
+const MAX_REACH_LEAN: f32 = 16.0;
+const MAX_REACH_DIP: f32 = 8.0;
+/// Seconds the RGB backlight takes to fade in or out.
+const RGB_FADE: f32 = 0.7;
 const MAX_PARTICLES: usize = 48;
 /// A key must be held this long before a back paw comes up for it. Normal fast typing
 /// overlaps keys for a few dozen milliseconds; that must not summon extra paws.
@@ -405,6 +418,10 @@ pub struct Pet {
     hops_left: u8,
     breath_phase: f32,
     marquee: f32,
+    /// RGB backlight: how far it has faded in (linear 0..1), its nap dimming, and its phase.
+    rgb_on: f32,
+    rgb_dim: f32,
+    rgb_phase: f32,
     desk_fall_at: f64,
     desk_back_at: f64,
     desk_spin: f32,
@@ -505,6 +522,9 @@ impl Pet {
             hops_left: 0,
             breath_phase: 0.0,
             marquee: 0.0,
+            rgb_on: 0.0,
+            rgb_dim: 1.0,
+            rgb_phase: 0.0,
             desk_fall_at: f64::NEG_INFINITY,
             desk_back_at: f64::NEG_INFINITY,
             desk_spin: 1.0,
@@ -542,6 +562,7 @@ impl Pet {
             || self.now - self.yawn_start < YAWN_TIME
             || self.now < self.huh_until
             || self.now - self.desk_back_at < (DESK_BACK_DELAY + DESK_POP_TIME + 0.6) as f64
+            || (self.rgb_on > 0.0 && self.rgb_on < 1.0)
     }
 
     pub fn rig(&self, skin: &Skin) -> Rig {
@@ -1019,20 +1040,42 @@ impl Pet {
         self.grip.target = if holding_mouse { 1.0 } else { 0.0 };
 
         // ---- body ----------------------------------------------------------------------
+        // Arms have rigid bones, so a paw going for a far key or the mouse can't just stretch:
+        // the body leans towards it (and dips a little for the far rows), like reaching across
+        // a desk. Measured from where the shoulders are when sitting straight, so the lean
+        // doesn't feed back into itself.
+        let reach = {
+            let sit = Rig::new(&skin.shape, &Pose::neutral());
+            let (upper, lower) = sit.arm_bones();
+            let comfortable = REACH_COMFORT * (upper + lower);
+            let mut push = Pt::ZERO;
+            for side in 0..2 {
+                if pinned[side] {
+                    let v = targets[side].0 - sit.shoulder(side);
+                    push += v.normalized() * (v.len() - comfortable).max(0.0);
+                }
+            }
+            push
+        };
         self.lean.target = match mood {
-            // No lean towards the cursor or the mouse: the body (and with it both arms) stays
-            // still while the mouse is used. The head and eyes follow the cursor instead.
             Mood::Scruff => (-drag_v.x * 0.01).clamp(-6.0, 6.0),
+            Mood::Idle | Mood::Typing | Mood::Excited | Mood::Chase | Mood::Pat => (reach.x * 0.75).clamp(-MAX_REACH_LEAN, MAX_REACH_LEAN),
             _ => 0.0,
         };
         self.tilt.target = match mood {
             // Dangling: a gentle pendulum sway on top of the swing from the drag.
             Mood::Scruff => (drag_v.x * 0.00025).clamp(-0.15, 0.15) + 0.035 * (t * 2.6).sin(),
+            // Reaching: the top of the body tips a little further than the seat.
+            Mood::Idle | Mood::Typing | Mood::Excited | Mood::Chase | Mood::Pat => self.lean.target * 0.004,
             _ => 0.0,
         };
         // It hangs down from where it is held, so the head stays put and the body drops into the
-        // space the desk left.
-        self.lift.target = if mood == Mood::Scruff { 18.0 } else { 0.0 };
+        // space the desk left. Reaching for the far rows dips the body towards them.
+        self.lift.target = match mood {
+            Mood::Scruff => 18.0,
+            Mood::Idle | Mood::Typing | Mood::Excited | Mood::Chase | Mood::Pat => (reach.y * 0.45).clamp(0.0, MAX_REACH_DIP),
+            _ => 0.0,
+        };
         // Held up, the dog hangs long like a noodle. A yawn stretches it a little taller.
         self.squash.target = if mood == Mood::Scruff { 1.22 } else { 1.0 + 0.05 * yawn };
         if mood == Mood::Zoomies && self.hops_left > 0 && now >= self.next_hop {
@@ -1144,8 +1187,9 @@ impl Pet {
         let (thigh, shin) = rig.leg_bones();
         for side in 0..2 {
             let s = side_sign(side);
-            let prefer = if waving && side == WAVE_SIDE { pt(s * 0.6, 1.0) } else { crate::limb::front_bend(s) };
-            let elbow = crate::limb::solve_elbow(rig.shoulder(side), paws[side], upper, lower, prefer);
+            // A waving arm folds out and down beside the cheek.
+            let prefer = if waving && side == WAVE_SIDE { [s * 0.6, 1.0, 0.4] } else { crate::limb::front_bend(s) };
+            let elbow = crate::limb::solve_arm(rig.shoulder(side), paws[side], upper, lower, prefer);
             let hip = rig.hip(side);
             let foot = hip.lerp(self.hind[side].value(), self.hind_up[side].value.clamp(0.0, 1.0));
             let knee = crate::limb::solve_elbow(hip, foot, thigh, shin, pt(s, 0.2));
@@ -1201,6 +1245,15 @@ impl Pet {
         }
         let boost = (self.held.len() as f32 / 4.0 + self.wpm / 140.0).clamp(0.0, 1.0);
         self.marquee = (self.marquee + dt * (0.22 + 0.5 * boost)).fract();
+        // RGB backlight: fades over RGB_FADE seconds, flows a little faster while typing, and
+        // during a nap dims to a slow breathing glow.
+        let step = dt / RGB_FADE;
+        self.rgb_on = if cfg.rgb { (self.rgb_on + step).min(1.0) } else { (self.rgb_on - step).max(0.0) };
+        let dim = if sleeping { 0.42 + 0.14 * (self.now as f32 * 1.1).sin() } else { 1.0 };
+        self.rgb_dim += (dim - self.rgb_dim) * (1.0 - (-dt * 2.5).exp());
+        if self.rgb_on > 0.0 {
+            self.rgb_phase = (self.rgb_phase + dt * (0.09 + 0.22 * boost)).fract();
+        }
 
         // ---- particles -----------------------------------------------------------------
         // The desk pops back in with a little burst of stars.
@@ -1298,6 +1351,8 @@ impl Pet {
         p.key_down = self.key_down;
         p.marquee = self.marquee;
         p.marquee_boost = boost;
+        p.rgb = smoothstep(0.0, 1.0, self.rgb_on) * self.rgb_dim;
+        p.rgb_phase = self.rgb_phase;
         p.particles.clear();
         p.particles.extend_from_slice(&self.particles);
         p.key_popups.clear();
@@ -1504,6 +1559,59 @@ mod tests {
         let mouse = MOUSE_REST + pet.pose().mouse_offset;
         assert!(mouse.x < crate::scene::DOG_X, "the mouse is on the viewer's left");
         assert!((paw - mouse).len() < 16.0, "{paw:?} vs {mouse:?}");
+    }
+
+    #[test]
+    fn arms_keep_their_bones_and_the_body_leans_to_reach() {
+        let skin = corgi();
+        let mut pet = Pet::new(6);
+        for _ in 0..30 {
+            pet.handle(InputEvent::MouseMove { dx: 30.0, dy: 0.0 });
+            step(&mut pet, &skin, 1.0 / 30.0, FrameInput::default());
+        }
+        step(&mut pet, &skin, 1.0, FrameInput::default());
+        let p = pet.pose().clone();
+        // The mouse is far to the viewer's left: the body leans that way instead of the arm
+        // stretching.
+        assert!(p.body_lean < -6.0, "lean {}", p.body_lean);
+        let rig = pet.rig(&skin);
+        let (upper, lower) = rig.arm_bones();
+        let side = MOUSE_SIDE;
+        let shoulder = rig.shoulder(side);
+        // Projected bones are never longer than the bones (no stretching beyond a sliver),
+        // and the elbow sits off the shoulder-paw line, so the arm visibly bends.
+        let up = (p.elbows[side] - shoulder).len();
+        let fore = (p.paws[side].pos - p.elbows[side]).len();
+        assert!(up <= upper * 1.12 && fore <= lower * 1.12, "{up} {fore} vs {upper} {lower}");
+        let line = (p.paws[side].pos - shoulder).normalized();
+        let off = (p.elbows[side] - shoulder).x * line.y - (p.elbows[side] - shoulder).y * line.x;
+        assert!(off.abs() > 1.0, "elbow is on the line: {off}");
+    }
+
+    #[test]
+    fn rgb_lighting_fades_in_and_out() {
+        let skin = corgi();
+        let mut pet = Pet::new(3);
+        let on = MoodConfig { rgb: true, ..Default::default() };
+        let off = MoodConfig { rgb: false, ..Default::default() };
+        let run = |pet: &mut Pet, cfg: &MoodConfig, secs: f32| {
+            for _ in 0..(secs * 30.0) as usize {
+                pet.update(1.0 / 30.0, &FrameInput::default(), &skin, cfg);
+            }
+        };
+        assert_eq!(pet.pose().rgb, 0.0);
+        run(&mut pet, &on, 0.3);
+        let mid = pet.pose().rgb;
+        assert!(mid > 0.05 && mid < 0.95, "fading in, not switched: {mid}");
+        assert!(pet.is_lively(), "a fade animates at the full frame rate");
+        let p0 = pet.pose().rgb_phase;
+        run(&mut pet, &on, 1.0);
+        assert!(pet.pose().rgb > 0.99);
+        assert!(pet.pose().rgb_phase != p0, "the rainbow flows");
+        run(&mut pet, &off, 0.3);
+        assert!(pet.pose().rgb > 0.05 && pet.pose().rgb < 0.95);
+        run(&mut pet, &off, 1.0);
+        assert_eq!(pet.pose().rgb, 0.0);
     }
 
     /// Where the mouse and the mouse paw are after holding the cursor at `screen` for a moment.

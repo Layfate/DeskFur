@@ -189,6 +189,9 @@ pub struct Settings {
     pub keyboard: KeyboardTheme,
     /// Diagonal backlight sweep across the keys.
     pub key_glow: bool,
+    /// RGB LED backlight: a rainbow flowing across the keys, glowing through the gaps and
+    /// under the keyboard.
+    pub rgb_lighting: bool,
     /// Pressed keys pop up from the keyboard as little labelled keycaps.
     pub show_keys: bool,
     pub chase: bool,
@@ -226,6 +229,7 @@ impl Default for Settings {
             size: DEFAULT_SIZE,
             keyboard: KeyboardTheme::Cream,
             key_glow: false,
+            rgb_lighting: false,
             show_keys: true,
             chase: true,
             zoomies: true,
@@ -255,6 +259,7 @@ struct RawSettings {
     size: Option<i64>,
     keyboard: Option<String>,
     key_glow: Option<bool>,
+    rgb_lighting: Option<bool>,
     show_keys: Option<bool>,
     chase: Option<bool>,
     zoomies: Option<bool>,
@@ -302,6 +307,7 @@ impl Settings {
             size: r.size.and_then(|v| usize::try_from(v).ok()).filter(|&v| v < SIZE_SCALES.len()).unwrap_or(d.size),
             keyboard: r.keyboard.as_deref().and_then(KeyboardTheme::parse).unwrap_or(d.keyboard),
             key_glow: r.key_glow.unwrap_or(d.key_glow),
+            rgb_lighting: r.rgb_lighting.unwrap_or(d.rgb_lighting),
             show_keys: r.show_keys.unwrap_or(d.show_keys),
             chase: r.chase.unwrap_or(d.chase),
             zoomies: r.zoomies.unwrap_or(d.zoomies),
@@ -344,6 +350,7 @@ impl Settings {
         s += &format!("nap_minutes = {}\n", self.nap_minutes);
         for (k, v) in [
             ("key_glow", self.key_glow),
+            ("rgb_lighting", self.rgb_lighting),
             ("show_keys", self.show_keys),
             ("chase", self.chase),
             ("zoomies", self.zoomies),
@@ -464,6 +471,7 @@ mod tests {
             size: 4,
             keyboard: KeyboardTheme::Sakura,
             key_glow: true,
+            rgb_lighting: true,
             show_keys: false,
             frame_rate: FrameRate::Saver,
             nap_minutes: 10,

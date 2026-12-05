@@ -90,6 +90,9 @@ pub struct Rig {
     leg_length: f32,
 }
 
+/// Length of each front-leg bone, as a fraction of the shoulder-to-resting-paw distance.
+pub const ARM_BONE: f32 = 0.68;
+
 /// Base head size; the skin's `head_scale` multiplies this. A big head reads as cute.
 pub const HEAD_BASE_SCALE: f32 = 1.1;
 
@@ -145,15 +148,14 @@ impl Rig {
         self.steady.map(j + pt(-side_sign(side) * 5.0, -28.0))
     }
 
-    /// Upper-arm and forearm length. Constant for a skin: 2% longer than the distance from
-    /// the shoulder to the paw's resting spot.
+    /// Upper-arm and forearm length. Constant for a skin: each bone is 68% of the distance
+    /// from the shoulder to the paw's resting spot, so a resting arm has a soft elbow bend and
+    /// reaching for a far key straightens it (see [`crate::limb::solve_arm`]) instead of
+    /// stretching it.
     pub fn arm_bones(&self) -> (f32, f32) {
         let shoulder = SEAT + Rig::shoulder_local(self.body_width, self.leg_length, 1);
         let d = (paw_rest(1) - shoulder).len();
-        // Only slightly longer than the reach, so a resting leg has a soft bend but its elbow
-        // never bows out past the side of the body (which would put an S-curve in the
-        // silhouette).
-        (0.51 * d, 0.51 * d)
+        (ARM_BONE * d, ARM_BONE * d)
     }
 
     /// Hip joint of the back leg, right at the keyboard's top edge.
